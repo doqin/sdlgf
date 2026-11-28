@@ -55,5 +55,6 @@ namespace Demo {
 		bool burstFired = false;
 		bool pendingCardSound = false; // play the card-draw sfx when the next card starts appearing
 		bool shouldLeave = false;
+		bool leaveQueued = false; // the leave transition has been started
 	};
 }

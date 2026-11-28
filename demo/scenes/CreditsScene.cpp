@@ -1,4 +1,5 @@
 ﻿#include "pch.h"
+#include "ScreenTransition.h"
 #include "CreditsScene.h"
 #include "MainFont.h"
 #include "LocalizationManager.h"
@@ -302,11 +303,14 @@ namespace Demo
 		transformManager->UpdateAll();
 		camera.Update();
 
-		if (this->isGoingBack)
+		if (this->isGoingBack && !this->backQueued)
 		{
+			// Nothing below may touch `this`: the scene is deleted when the swap runs.
 			auto sm = this->game->GetSceneManager();
-			sm->GoToPrevious();
-			sm->PopScene();
+			this->backQueued = ScreenTransition::Get().PlayQuick([sm]() {
+				sm->GoToPrevious();
+				sm->PopScene();
+				});
 			return;
 		}
 	}

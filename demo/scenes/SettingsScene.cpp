@@ -1,4 +1,5 @@
 ﻿#include "pch.h"
+#include "ScreenTransition.h"
 #include "SettingsScene.h"
 #include "IconButton.h"
 #include "SettingsManager.h"
@@ -632,11 +633,15 @@ namespace Demo
 			HandleKeybind(row.listening, row.action, row.button);
 		}
 
-		if (this->isGoingBack)
+		if (this->isGoingBack && !this->backQueued)
 		{
+			// Close the screen, remove this scene behind it, open onto whatever is underneath.
+			// Nothing below may touch `this`: the scene is deleted when the swap runs.
 			auto sm = this->game->GetSceneManager();
-			sm->RemoveScene(sm->GetIndex()); //remove self from scene manager
-			sm->GoToPrevious();
+			this->backQueued = ScreenTransition::Get().PlayQuick([sm]() {
+				sm->RemoveScene(sm->GetIndex()); //remove self from scene manager
+				sm->GoToPrevious();
+				});
 			return;
 		}
 	}

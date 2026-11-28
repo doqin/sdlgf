@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "ScreenTransition.h"
 #include "OutroScene.h"
 #include "MainFont.h"
 #include "LocalizationManager.h"
@@ -34,10 +35,12 @@ void Demo::OutroScene::Update(unsigned long long deltaTime) {
     }
 
     if (!conversation && !hasTransitioned) {
-        hasTransitioned = true;
-        auto audio = sdlgf::AudioManager::GetInstance();
-        audio->PlayBGM_Fade("bgm_sky", 0.9f, 1.5f);
-        game->GetSceneManager()->GoToScene(0);
+        // Sew the screen shut, fall back to the main menu behind it, then open onto it.
+        auto sceMan = game->GetSceneManager();
+        hasTransitioned = ScreenTransition::Get().Play([sceMan]() {
+            sdlgf::AudioManager::GetInstance()->PlayBGM_Fade("bgm_sky", 0.9f, 1.5f);
+            sceMan->GoToScene(0);
+            });
     }
 
     this->uiCamera.Update();

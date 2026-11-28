@@ -16,6 +16,7 @@
 #include "ThreadAlleyScene.h"
 #include "BossWorldScene.h"
 #include "QuestManager.h"
+#include "ScreenTransition.h"
 #include <fstream>
 
 namespace Demo {
@@ -103,8 +104,26 @@ namespace Demo {
 		std::vector<std::wstring> assets;
 		if (!manifestWorldId.empty()) assets = ReadAssetManifest(ManifestPath(manifestWorldId));
 		auto app = sdlgf::Application::GetInstance();
-		game->GetSceneManager()->BeginLoading(std::make_unique<LoadingScene>(
-			game, app->GetScreenWidth(), app->GetScreenHeight(), std::move(assets), std::move(steps), std::move(onDone)));
+		auto* gameRaw = game;
+		const int screenW = static_cast<int>(app->GetScreenWidth());
+		const int screenH = static_cast<int>(app->GetScreenHeight());
+		auto begin = [gameRaw, screenW, screenH, assets = std::move(assets), steps = std::move(steps), onDone = std::move(onDone)]() mutable {
+			gameRaw->GetSceneManager()->BeginLoading(std::make_unique<LoadingScene>(
+				gameRaw, screenW, screenH, std::move(assets), std::move(steps), std::move(onDone)));
+		};
+
+		// Every loading screen opens behind a shut curtain, so callers that only know how to
+		// start loading (the intro, reloading a save, the travel map) get the transition too.
+		// A caller that already covered the screen goes straight in; the curtain opens again
+		// by itself once loading has ended.
+		auto& transition = ScreenTransition::Get();
+		if (transition.Amount() >= 0.999f || transition.IsBusy()) {
+			begin();
+		}
+		else {
+			auto pending = std::make_shared<decltype(begin)>(std::move(begin));
+			transition.Cover(0.5f, [pending]() { (*pending)(); });
+		}
 	}
 
 	bool SaveGameState::TravelTo(const std::string& sceneId, const Arrival& arrival) {

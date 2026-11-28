@@ -10,6 +10,7 @@
 #include <fstream>
 #include <cstdio>
 #include "TransitionCommand.h"
+#include "ScreenTransition.h"
 #include "CreditsScene.h"
 #include "PopupManager.h"
 #include "MainFont.h"
@@ -374,24 +375,30 @@ namespace Demo
 		//Options Button
 		InitMenuButton(optionsButton, L"Options");
 		optionsButton->SetOnReleaseLeft([this](sdlgf::ITrigger* t) {
-			auto app = sdlgf::Application::GetInstance();
-			//push Settings Scene
-			auto sceMan = this->game->GetSceneManager();
-			sceMan->InsertScene(sceMan->GetIndex() + 1,
-				new SettingsScene(this->game, app->GetScreenWidth(), app->GetScreenHeight())
-			);
-			this->game->GetSceneManager()->GoToNext();
+			if (isTransitioning) return;
+			ScreenTransition::Get().PlayQuick([this]() {
+				auto app = sdlgf::Application::GetInstance();
+				//push Settings Scene
+				auto sceMan = this->game->GetSceneManager();
+				sceMan->InsertScene(sceMan->GetIndex() + 1,
+					new SettingsScene(this->game, app->GetScreenWidth(), app->GetScreenHeight())
+				);
+				this->game->GetSceneManager()->GoToNext();
+				});
 			});
 
 		//Credits Button
 		InitMenuButton(creditsButton, L"Credits");
 		creditsButton->SetOnReleaseLeft([this](sdlgf::ITrigger* t) {
-			auto app = sdlgf::Application::GetInstance();
-			auto sceMan = this->game->GetSceneManager();
-			sceMan->InsertScene(sceMan->GetIndex() + 1,
-				new CreditsScene(this->game, app->GetScreenWidth(), app->GetScreenHeight())
-			);
-			this->game->GetSceneManager()->GoToNext();
+			if (isTransitioning) return;
+			ScreenTransition::Get().PlayQuick([this]() {
+				auto app = sdlgf::Application::GetInstance();
+				auto sceMan = this->game->GetSceneManager();
+				sceMan->InsertScene(sceMan->GetIndex() + 1,
+					new CreditsScene(this->game, app->GetScreenWidth(), app->GetScreenHeight())
+				);
+				this->game->GetSceneManager()->GoToNext();
+				});
 			});
 
 		//Quit Button

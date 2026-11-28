@@ -10,6 +10,7 @@
 #include "DamageTextManager.h"
 #include "GameItems.h"
 #include "TransitionCommand.h"
+#include "ScreenTransition.h"
 #include "TutorialWorldScene.h"
 #include "SecretPuzzleScene.h"
 #include "ThreadAlleyScene.h"
@@ -3616,13 +3617,19 @@ void Demo::IBattleScene::Update(unsigned long long deltaTime) {
 	}
 
 	if (pendingDefeatMainMenuTransition) {
-		pendingDefeatMainMenuTransition = false;
+		// Close the screen, drop everything above the main menu behind it, open onto the menu.
+		// The swap deletes this scene, so it captures only the scene manager. The flag is kept
+		// until Play accepts, so a transition that is already running just delays it.
 		auto sceMan = game->GetSceneManager();
-		while (sceMan->GetSceneCount() > 1) {
-			sceMan->PopScene();
+		if (ScreenTransition::Get().Play([sceMan]() {
+			while (sceMan->GetSceneCount() > 1) {
+				sceMan->PopScene();
+			}
+			sdlgf::AudioManager::GetInstance()->PlayBGM_Fade("bgm_sky", 0.9f, 1.0f);
+			sceMan->GoToScene(0);
+			}, 0.7f, 0.55f)) {
+			pendingDefeatMainMenuTransition = false;
 		}
-		sdlgf::AudioManager::GetInstance()->PlayBGM_Fade("bgm_sky", 0.9f, 1.0f);
-		sceMan->GoToScene(0);
 		return;
 	}
 
@@ -3661,9 +3668,12 @@ void Demo::IBattleScene::Update(unsigned long long deltaTime) {
 
 		if (battleMenu && battleMenu->IsPendingLeave()) {
 			auto sceMan = game->GetSceneManager();
-			sceMan->GoToScene(0);
-			auto audio = sdlgf::AudioManager::GetInstance();
-			audio->PlayBGM_Fade("bgm_sky", 0.9f, 1.5f);
+			if (!leaveQueued) {
+				leaveQueued = ScreenTransition::Get().Play([sceMan]() {
+					sceMan->GoToScene(0);
+					sdlgf::AudioManager::GetInstance()->PlayBGM_Fade("bgm_sky", 0.9f, 1.5f);
+					});
+			}
 			return;
 		}
 	}

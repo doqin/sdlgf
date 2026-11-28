@@ -174,6 +174,7 @@ namespace Demo {
 		float messageTimer = 0.0f;
 		std::string shopTitle;
 		bool shouldLeave = false;
+		bool leaveQueued = false; // the leave transition has been started
 
 		std::shared_ptr<sdlgf::Texture> uiSheetTex;
 		std::shared_ptr<sdlgf::Texture> borderTex;

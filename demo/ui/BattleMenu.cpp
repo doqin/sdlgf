@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "ScreenTransition.h"
 #include "BattleMenu.h"
 #include "SettingsScene.h"
 #include "AudioManager.h"
@@ -47,9 +48,11 @@ namespace Demo {
 		btnOptions = std::make_shared<IconButton>(transformManager, optionsX, 0, 48.0f * 2, 32.0f * 2, uiTex);
 		btnOptions->SetSpriteRects(sdlgf::Utils::CreateRectsHorizontal(0, 208, 48, 32, 3));
 		btnOptions->SetOnReleaseLeft([this, sw, sh](sdlgf::ITrigger* t) {
-			auto sceMan = this->game->GetSceneManager();
-			sceMan->InsertScene(sceMan->GetIndex() + 1, new SettingsScene(this->game, sw, sh));
-			sceMan->GoToNext();
+			ScreenTransition::Get().PlayQuick([this, sw, sh]() {
+				auto sceMan = this->game->GetSceneManager();
+				sceMan->InsertScene(sceMan->GetIndex() + 1, new SettingsScene(this->game, sw, sh));
+				sceMan->GoToNext();
+				});
 			});
 		btnOptions->SetSpriteScale(2.f, 2.f);
 		btnOptions->Init(uiCamera);

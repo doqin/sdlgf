@@ -47,5 +47,8 @@ namespace Demo {
 		void Update(unsigned long long deltaTime) override;
 		void DrawWorld(unsigned long long deltaTime) override;
 		void DrawUI(unsigned long long deltaTime) override;
+		/// The throbber and the step text. Drawn by Game::DrawOverlay after the screen transition,
+		/// so they stay readable on top of a curtain that is held shut while loading.
+		void DrawForeground(sdlgf::GraphicsDevice* gd, const sdlgf::Camera& uiCamera, unsigned long long deltaTime);
 	};
 }

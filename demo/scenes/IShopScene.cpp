@@ -1,5 +1,6 @@
 ﻿#include "pch.h"
 #include "IShopScene.h"
+#include "ScreenTransition.h"
 #include "MainFont.h"
 #include "LocalizationManager.h"
 #include "IconButton.h"
@@ -785,11 +786,13 @@ void Demo::IShopScene::Update(unsigned long long deltaTime)
 	// again so buyButtons matches ActiveItems() before this frame's DrawUI() runs.
 	consumePendingRowsRebuild();
 
-	if (shouldLeave) {
+	if (shouldLeave && !leaveQueued) {
+		// Nothing below may touch `this`: the shop is deleted when the swap runs.
 		auto sceMan = this->game->GetSceneManager();
-
-		sceMan->RemoveScene(sceMan->GetIndex());
-		sceMan->GoToPrevious();
+		leaveQueued = ScreenTransition::Get().PlayQuick([sceMan]() {
+			sceMan->RemoveScene(sceMan->GetIndex());
+			sceMan->GoToPrevious();
+			});
 	}
 }
 

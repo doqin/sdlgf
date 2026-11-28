@@ -6,6 +6,7 @@
 #include "SettingsScene.h"
 #include "AudioManager.h"
 #include "ScreenTransition.h"
+#include "LoadingScene.h"
 #include <cwchar>
 #include <iterator>
 #include "SettingsManager.h"
@@ -194,8 +195,13 @@ void Demo::Game::Init() {
 void Demo::Game::DrawOverlay(unsigned long long deltaTime) {
 	// The UI camera is the one the scene manager just configured for this frame: zoomed to the
 	// letterbox scale, which is what the curtain needs to cover the bars as well as the play area.
-	if (auto* scene = this->sceneManager->GetCurrentScene()) {
-		ScreenTransition::Get().Draw(this->graphicsDevice, scene->GetUICamera());
+	auto* scene = this->sceneManager->GetCurrentScene();
+	if (!scene) return;
+	ScreenTransition::Get().Draw(this->graphicsDevice, scene->GetUICamera(),
+		static_cast<float>(GetVirtualWidth()), static_cast<float>(GetVirtualHeight()));
+	// The loading screen's own readout goes above the curtain, which is usually shut while it runs.
+	if (auto* loading = dynamic_cast<LoadingScene*>(scene)) {
+		loading->DrawForeground(this->graphicsDevice, scene->GetUICamera(), deltaTime);
 	}
 }
 
@@ -207,6 +213,10 @@ void Demo::Game::Dispose() {
 void Demo::Game::Update(unsigned long long deltaTime) {
 	IGame::Update(deltaTime);
 	ScreenTransition::Get().Update(deltaTime);
+	{
+		auto* scene = this->sceneManager->GetCurrentScene();
+		ScreenTransition::Get().WatchScene(scene, dynamic_cast<LoadingScene*>(scene) != nullptr, deltaTime);
+	}
 #ifdef _DEBUG
 	fpsAccumulator += deltaTime;
 	fpsFrames++;

@@ -87,12 +87,21 @@ namespace Demo {
 	}
 
 	void LoadingScene::DrawWorld(unsigned long long deltaTime) {
+		// Just the backdrop. The throbber and label are drawn above the screen transition, in
+		// DrawForeground, because the transition is usually holding the screen shut right now.
 		auto gd = game->GetGraphicsDevice();
 		if (!gd->BeginDraw()) return;
-
 		const float w = static_cast<float>(game->GetVirtualWidth());
 		const float h = static_cast<float>(game->GetVirtualHeight());
 		gd->DrawRectangle(camera, -w / 2.0f, -h / 2.0f, w, h, kBackground, true);
+		gd->EndDraw();
+	}
+
+	void LoadingScene::DrawForeground(sdlgf::GraphicsDevice* gd, const sdlgf::Camera& uiCamera, unsigned long long deltaTime) {
+		if (!gd || !gd->BeginDraw()) return;
+
+		const float w = static_cast<float>(game->GetVirtualWidth());
+		const float h = static_cast<float>(game->GetVirtualHeight());
 		gd->SetAlphaBlending(true);
 
 		// White throbber in the bottom-right corner: a ring of squares with a fading trail
@@ -105,7 +114,7 @@ namespace Demo {
 			const int alpha = static_cast<int>(255.0f * brightness * throbberFade);
 			const float x = std::round(cx + std::cos(angle) * kThrobberRadius - kThrobberDot / 2.0f);
 			const float y = std::round(cy + std::sin(angle) * kThrobberRadius - kThrobberDot / 2.0f);
-			gd->DrawRectangle(camera, x, y, kThrobberDot, kThrobberDot, COLOR_ARGB(alpha, 255, 255, 255), true);
+			gd->DrawRectangle(uiCamera, x, y, kThrobberDot, kThrobberDot, COLOR_ARGB(alpha, 255, 255, 255), true);
 		}
 
 		// Step text to the left of the throbber, vertically centred on it
@@ -114,7 +123,7 @@ namespace Demo {
 			text->SetColor(COLOR_ARGB(static_cast<int>(255.0f * labelFade), 255, 255, 255));
 			const float tw = static_cast<float>(text->GetWidth()), th = static_cast<float>(text->GetHeight());
 			text->SetPosition(std::round(cx - kThrobberRadius - kThrobberDot - kLabelGap - tw), std::round(cy - th / 2.0f));
-			text->Begin(); text->Draw(camera, deltaTime); text->End();
+			text->Begin(); text->Draw(uiCamera, deltaTime); text->End();
 		}
 		gd->SetAlphaBlending(false);
 		gd->EndDraw();

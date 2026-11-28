@@ -10,6 +10,7 @@
 #include "MainMenu.h"
 #include "SaveGameState.h"
 #include "TransitionCommand.h"
+#include "ScreenTransition.h"
 #include "PopupManager.h"
 #include "EncounterGenerator.h"
 #include "EnemyFactory.h"
@@ -489,11 +490,13 @@ void Demo::ThreadAlleyScene::StartSketchyGuyInteraction()
 			}
 			sdlgf::AudioManager::GetInstance()->Play("shop_buy", false, 0.8f);
 
-			auto app = sdlgf::Application::GetInstance();
-			auto sceMan = game->GetSceneManager();
-			auto* packScene = new PackOpeningScene(game, app->GetScreenWidth(), app->GetScreenHeight(), pulled);
-			sceMan->InsertScene(sceMan->GetIndex() + 1, packScene);
-			sceMan->GoToNext();
+			ScreenTransition::Get().PlayQuick([this, pulled]() {
+				auto app = sdlgf::Application::GetInstance();
+				auto sceMan = game->GetSceneManager();
+				auto* packScene = new PackOpeningScene(game, app->GetScreenWidth(), app->GetScreenHeight(), pulled);
+				sceMan->InsertScene(sceMan->GetIndex() + 1, packScene);
+				sceMan->GoToNext();
+				});
 		}},
 		{ Tr(L"No(N)"), nullptr }
 	};

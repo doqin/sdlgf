@@ -32,6 +32,7 @@ namespace Demo
 		std::shared_ptr<IconButton> btnNextPage;
 
 		bool isGoingBack = false;
+		bool backQueued = false; // the leave transition has been started
 		int lastScreenWidth;
 		int lastScreenHeight;
 

@@ -62,13 +62,45 @@ namespace Demo {
 		AnimateTo(0.0f, seconds, sdlgf::ease::InOutCubic, std::move(onRevealed));
 	}
 
-	void ScreenTransition::Play(std::function<void()> swap, float coverSeconds, float revealSeconds)
+	bool ScreenTransition::Play(std::function<void()> swap, float coverSeconds, float revealSeconds)
 	{
-		if (animating) return;
+		if (animating) return false;
 		Cover(coverSeconds, [this, swap, revealSeconds]() {
 			if (swap) swap();
 			Reveal(revealSeconds);
 			});
+		return true;
+	}
+
+	void ScreenTransition::WatchScene(const void* currentScene, bool loading, unsigned long long deltaTime)
+	{
+		// Only a cover that has finished and is simply being held is watched. A cover or reveal
+		// still running, or a screen that is open, resets the watch.
+		if (animating || amount < 0.999f) {
+			watching = false;
+			sceneChanged = false;
+			holdMs = 0.0f;
+			return;
+		}
+		if (!watching) {
+			watching = true;
+			watchedScene = currentScene;
+			sceneChanged = false;
+			holdMs = 0.0f;
+			return;
+		}
+		// A loading screen counts as a change even if the same scene is on screen again
+		// afterwards, and the screen stays shut for as long as it runs.
+		if (loading) { sceneChanged = true; holdMs = 0.0f; return; }
+		if (currentScene != watchedScene) sceneChanged = true;
+		if (!sceneChanged) return;
+
+		// Give the new scene a beat to put its own reveal in first; whichever comes first wins.
+		holdMs += static_cast<float>(deltaTime);
+		if (holdMs >= 140.0f) {
+			watching = false;
+			Reveal(0.5f);
+		}
 	}
 
 	void ScreenTransition::SnapCovered()
@@ -87,6 +119,7 @@ namespace Demo {
 
 	void ScreenTransition::Update(unsigned long long deltaTime)
 	{
+		clock += static_cast<float>(deltaTime);
 		if (!animating) return;
 		elapsed += static_cast<float>(deltaTime);
 		if (elapsed >= duration) {
@@ -102,32 +135,59 @@ namespace Demo {
 		amount = fromAmount + (toAmount - fromAmount) * easing(elapsed / duration);
 	}
 
-	void ScreenTransition::Draw(sdlgf::GraphicsDevice* graphicsDevice, const sdlgf::Camera& uiCamera)
+	namespace {
+		sdlgf::Color Mix(sdlgf::Color a, sdlgf::Color b, float t)
+		{
+			t = sdlgf::ease::Clamp01(t);
+			auto ch = [&](int shift) {
+				const float ca = static_cast<float>((a >> shift) & 0xFF);
+				const float cb = static_cast<float>((b >> shift) & 0xFF);
+				return static_cast<unsigned>(ca + (cb - ca) * t + 0.5f) & 0xFFu;
+			};
+			return 0xFF000000u | (ch(16) << 16) | (ch(8) << 8) | ch(0);
+		}
+	}
+
+	void ScreenTransition::Draw(sdlgf::GraphicsDevice* graphicsDevice, const sdlgf::Camera& uiCamera,
+		float virtualWidth, float virtualHeight)
 	{
 		if (!graphicsDevice || amount <= 0.0005f) return;
 
-		// Work out how much virtual space the window actually shows. The UI camera is zoomed to
-		// the letterbox scale, so dividing the output size by that zoom gives the true visible
-		// half-extents - including the bars, which the curtain has to cover too.
-		int outWidth = 0, outHeight = 0;
-		graphicsDevice->GetOutputSize(outWidth, outHeight);
-		if (outWidth <= 0 || outHeight <= 0) return;
-
-		const float zoom = uiCamera.GetZoom() > 0.0001f ? uiCamera.GetZoom() : 1.0f;
-		const float halfW = static_cast<float>(outWidth) / (2.0f * zoom) + 2.0f;
-		const float halfH = static_cast<float>(outHeight) / (2.0f * zoom) + 2.0f;
-		const float fullW = halfW * 2.0f;
+		// The play area only. The window's letterbox bars are outside it and stay untouched.
+		const float halfW = virtualWidth * 0.5f;
+		const float halfH = virtualHeight * 0.5f;
+		const float fullW = virtualWidth;
 
 		graphicsDevice->SetAlphaBlending(false);
 
-		// Fully shut: one solid panel. This is the state a Cover is guaranteed to end in, and
-		// the state a Reveal is guaranteed to start from, so there is never a strip left open.
+		const int columns = static_cast<int>(std::ceil(fullW / COLUMN_PX));
+
+		// A highlight that runs along the finished seam, so a screen held shut - a loading
+		// screen, say - still looks like cloth with a live thread in it rather than a dead fill.
+		const float pulseSpan = fullW + 260.0f;
+		const float pulseX = -halfW - 130.0f + std::fmod(clock * 0.32f, pulseSpan);
+		auto drawSeamStitch = [&](int i, float x, float w) {
+			const float shimmer = 1.0f - sdlgf::ease::Clamp01(std::fabs(x + w * 0.5f - pulseX) / 120.0f);
+			const sdlgf::Color base = (i % 4) ? THREAD_COLOR : THREAD_DIM;
+			const sdlgf::Color lit = Mix(base, KNOT_COLOR, shimmer);
+			graphicsDevice->DrawRectangle(uiCamera, x + ((i % 2) ? 3.0f : 0.0f), -1.5f,
+				(i % 2) ? w * 0.5f : w, 3.0f, lit, true);
+		};
+
+		// Fully shut: one solid panel with the seam across its middle. A Cover always ends in
+		// this state and a Reveal always starts from it, so nothing is ever left open and the
+		// seam is continuous with the cover that closed it and the reveal that will open it.
 		if (amount >= 0.999f) {
-			graphicsDevice->DrawRectangle(uiCamera, -halfW, -halfH, fullW, halfH * 2.0f, CURTAIN_COLOR, true);
+			graphicsDevice->DrawRectangle(uiCamera, -halfW, -halfH, fullW, virtualHeight, CURTAIN_COLOR, true);
+			graphicsDevice->DrawRectangle(uiCamera, -halfW, -LIP_PX - 1.5f, fullW, LIP_PX, CURTAIN_LIP, true);
+			graphicsDevice->DrawRectangle(uiCamera, -halfW, 1.5f, fullW, LIP_PX, CURTAIN_LIP, true);
+			for (int i = 0; i < columns; ++i) {
+				const float x = -halfW + static_cast<float>(i) * COLUMN_PX;
+				drawSeamStitch(i, x, (std::min)(COLUMN_PX + 1.0f, -halfW + fullW - x));
+			}
 			return;
 		}
 
-		const int columns = static_cast<int>(std::ceil(fullW / COLUMN_PX));
 		float closingEdgeX = -halfW;
 		float closingEdgeY = 0.0f;
 		bool foundEdge = false;
@@ -162,10 +222,8 @@ namespace Demo {
 			}
 
 			if (local >= 0.995f) {
-				// Already sewn: a stitch lies on the closed fabric, so the thread visibly runs
-				// behind the needle across everything the curtain has covered.
-				graphicsDevice->DrawRectangle(uiCamera, x + ((i % 2) ? 3.0f : 0.0f),
-					-1.5f, (i % 2) ? w * 0.5f : w, 3.0f, (i % 4) ? THREAD_COLOR : THREAD_DIM, true);
+				// Already sewn: the stitch lies on the closed fabric behind the needle.
+				drawSeamStitch(i, x, w);
 			}
 			else if (gap > 0.0f && gap < SEAM_STITCH_PX) {
 				// Still open, but close enough that the thread spans the gap.

@@ -6,6 +6,7 @@
 #include "MainMenu.h"
 #include "SaveGameState.h"
 #include "TransitionCommand.h"
+#include "ScreenTransition.h"
 #include "PopupManager.h"
 #include "QuestManager.h"
 #include "EnemyFactory.h"
@@ -317,10 +318,15 @@ void Demo::WorldSceneBase::Update(unsigned long long deltaTime) {
 	}
 
 	if (inventoryMenu && inventoryMenu->IsPendingLeave()) {
-		auto sceMan = game->GetSceneManager();
-		sceMan->GoToScene(0);
-		auto audio = sdlgf::AudioManager::GetInstance();
-		audio->PlayBGM_Fade("bgm_sky", 0.9f, 1.5f);
+		// Sew the screen shut, drop back to the main menu behind it, then open it again. Play
+		// refuses while a transition is already running, so the flag is simply retried.
+		if (!leaveQueued) {
+			auto sceMan = game->GetSceneManager();
+			leaveQueued = ScreenTransition::Get().Play([sceMan]() {
+				sceMan->GoToScene(0);
+				sdlgf::AudioManager::GetInstance()->PlayBGM_Fade("bgm_sky", 0.9f, 1.5f);
+			});
+		}
 		return;
 	}
 	commandBuffer->Update(deltaTime);

@@ -108,6 +108,8 @@ namespace Demo {
 		bool defeatPopupShown = false;
 		bool pendingDefeatMainMenuTransition = false;
 		bool pendingDefeatReloadSave = false;
+		// The battle menu's Leave Game was confirmed and its transition to the main menu is under way.
+		bool leaveQueued = false;
 		bool pendingReturnToPreviousScene = false;
 		// Set for a boss fight: the boss enemy's id, used to count defeats and pick its hint.
 		// Empty for regular battles.

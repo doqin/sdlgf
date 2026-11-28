@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "ScreenTransition.h"
 #include "CardRegistry.h"
 #include "PackOpeningScene.h"
 #include "MainFont.h"
@@ -144,10 +145,12 @@ namespace Demo {
 		// Age/fade the burst every frame (active=false: never auto-emit).
 		explosionEmitter->Update(deltaTime, cx, cy, 0.f, 1.f, 1.f, 0xFFFFFFFF, false);
 
-		if (shouldLeave) {
+		if (shouldLeave && !leaveQueued) {
 			auto sceMan = game->GetSceneManager();
-			sceMan->RemoveScene(sceMan->GetIndex());
-			sceMan->GoToPrevious();
+			leaveQueued = ScreenTransition::Get().PlayQuick([sceMan]() {
+				sceMan->RemoveScene(sceMan->GetIndex());
+				sceMan->GoToPrevious();
+				});
 		}
 	}
 

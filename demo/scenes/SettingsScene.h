@@ -75,6 +75,7 @@ namespace Demo
         std::shared_ptr<Demo::IconButton> btnMoveSlow;
 
         bool isGoingBack = false;
+        bool backQueued = false; // the leave transition has been started
 
         int lastScreenWidth;
         int lastScreenHeight;

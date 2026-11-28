@@ -1,4 +1,5 @@
 ﻿#include "pch.h"
+#include "ScreenTransition.h"
 #include "SettingsManager.h"
 #include "ShopPoint.h"
 #include "CardShop.h"
@@ -44,10 +45,14 @@ namespace Demo {
             auto [sw, sh] = worldCamera->GetScreenResolution();
 
             if (config.factory) {
-                auto shopScene = config.factory(game, pLock.get(), sw, sh);
-                auto sceMan = game->GetSceneManager();
-                sceMan->InsertScene(sceMan->GetIndex() + 1, shopScene);
-                sceMan->GoToNext();
+                // The shop is built behind the shut curtain, then the curtain opens onto it.
+                // pLock keeps the player alive for the factory call, which runs a few frames later.
+                ScreenTransition::Get().PlayQuick([this, pLock, sw, sh]() {
+                    auto shopScene = config.factory(game, pLock.get(), sw, sh);
+                    auto sceMan = game->GetSceneManager();
+                    sceMan->InsertScene(sceMan->GetIndex() + 1, shopScene);
+                    sceMan->GoToNext();
+                    });
             }
         }
     }

@@ -23,6 +23,8 @@ namespace Demo {
 	protected:
 		bool isGamePaused = false;
 		bool isTransitioning = false;
+		// The inventory's Leave Game was confirmed and the transition back to the main menu is under way.
+		bool leaveQueued = false;
 		bool hasSeenChapterIntro = false;
 
 		// Minimap / full map. Portal layers must be registered per scene (RegisterPortalLayer)

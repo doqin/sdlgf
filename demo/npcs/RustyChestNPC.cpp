@@ -26,9 +26,13 @@ namespace Demo {
 
     void RustyChestNPC::Draw(const sdlgf::Camera& camera, unsigned long long deltaTime) {
         if (isOpened) {
-			openedSprite->Begin();
-			openedSprite->Draw(camera, deltaTime);
-			openedSprite->End();
+            const auto pose = openFX.Pose(deltaTime, 16.f);
+            openedSprite->SetScale(pose.scaleX, pose.scaleY);
+            openedSprite->SetPosition(this->GetWorldX(), this->GetWorldY() + pose.offsetY);
+            openedSprite->Begin();
+            openedSprite->Draw(camera, deltaTime);
+            openedSprite->End();
+            openFX.DrawSparks(camera, deltaTime, GetWorldX(), GetWorldY());
         }
         else {
             sprite->Begin();

@@ -40,7 +40,7 @@ namespace Demo {
     std::vector<ChestReward> TreasureChestNPC::Open(Player* p) {
         if (isOpened) return {};
         isOpened = true;
-        StartOpenAnim();
+        openFX.Start(gd, GetWorldX(), GetWorldY());
 
         std::vector<ChestReward> given;
         if (randomPick && !rewards.empty()) {
@@ -60,57 +60,16 @@ namespace Demo {
         }
         return given;
     }
-    void TreasureChestNPC::StartOpenAnim() {
-        openAnimMs = 0.f;
-        if (!gd) return;
-        if (!sparks) {
-            sparkTexture = std::make_shared<sdlgf::Texture>(gd);
-            sparkTexture->CreatePlainTexture(0xFFFFFFFF, 3, 3);
-            sparks = std::make_unique<sdlgf::ParticleSystem>(sparkTexture, 40);
-            sparks->SetOrigin(1.5f, 1.5f);
-            sparks->SetLifeTime(750.f);
-            sparks->SetFadeOutTime(450.f);
-            sparks->SetScaleRange(1.6f, 0.4f);
-            sparks->SetColorRange(0xFFFFF2A0, 0xFFFFA010);
-            sparks->SetEnabled(false); // burst-only
-        }
-        constexpr float PI = 3.14159265f;
-        for (int i = 0; i < 22; ++i) {
-            const float ang = RNG::Range(-PI * 0.9f, -PI * 0.1f); // upward fan (y grows downward)
-            const float speed = RNG::Range(50.f, 170.f);
-            sparks->Spawn(GetWorldX() + RNG::Range(-8.f, 8.f), GetWorldY() - 2.f, ang,
-                RNG::Range(0.8f, 1.5f), RNG::Range(0.8f, 1.5f), 0xFFFFFFFF,
-                std::cos(ang) * speed, std::sin(ang) * speed);
-        }
-    }
     void TreasureChestNPC::Draw(const sdlgf::Camera& camera, unsigned long long deltaTime) {
         if (isOpened) {
-            float scaleX = 1.f, scaleY = 1.f, hop = 0.f;
-            if (openAnimMs >= 0.f) {
-                openAnimMs += static_cast<float>(deltaTime);
-                constexpr float ANIM_MS = 600.f, HOP_MS = 220.f;
-                if (openAnimMs >= ANIM_MS) {
-                    openAnimMs = -1.f;
-                } else {
-                    // squashed on landing, then springs back to size
-                    const float k = sdlgf::ease::OutElastic(openAnimMs / ANIM_MS);
-                    scaleY = 0.6f + 0.4f * k;
-                    scaleX = 1.4f - 0.4f * k;
-                    if (openAnimMs < HOP_MS) hop = -std::sin(3.14159265f * openAnimMs / HOP_MS) * 7.f;
-                }
-            }
-            // Scaled about the centre, so shift down to keep the chest's bottom on the ground.
-            openedSprite->SetScale(scaleX, scaleY);
-            openedSprite->SetPosition(this->GetWorldX(), this->GetWorldY() + 16.f * (1.f - scaleY) + hop);
-			openedSprite->Begin();
-			openedSprite->Draw(camera, deltaTime);
-			openedSprite->End();
-            if (sparks) {
-                sparks->Update(deltaTime, GetWorldX(), GetWorldY(), 0.f, 1.f, 1.f, 0xFFFFFFFF, false);
-                if (gd) gd->SetAlphaBlending(true);
-                sparks->Draw(camera, deltaTime);
-                if (gd) gd->SetAlphaBlending(false);
-            }
+            // Scaled about the centre, so the pose shifts it down to keep the chest's base on the ground.
+            const auto pose = openFX.Pose(deltaTime, 16.f);
+            openedSprite->SetScale(pose.scaleX, pose.scaleY);
+            openedSprite->SetPosition(this->GetWorldX(), this->GetWorldY() + pose.offsetY);
+            openedSprite->Begin();
+            openedSprite->Draw(camera, deltaTime);
+            openedSprite->End();
+            openFX.DrawSparks(camera, deltaTime, GetWorldX(), GetWorldY());
         }
         else {
             sprite->Begin();

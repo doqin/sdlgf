@@ -78,6 +78,19 @@ namespace Demo {
         bool justifyMessage = false;
         void DrawJustifiedLine(const std::wstring& line, float x, float y, float width, unsigned long long deltaTime);
 
+        // Open / close motion. The popup rises into place with a small overshoot while it fades in
+        // and the backdrop dims; closing sinks and fades. Everything is by offset and opacity,
+        // never scale, so the nine-slice frame and the buttons keep their pixel-exact size.
+        // Timed from the wall clock rather than the frame delta: several scenes in the stack each
+        // call DrawUI in the same frame, and a delta-driven clock would run once per call.
+        float openMs = 1e6f;       // ms since Show()
+        float closeMs = 0.0f;      // ms since Close()
+        unsigned long long openStartTick = 0;
+        unsigned long long closeStartTick = 0;
+        bool closing = false;      // a closed popup is still being faded out
+        float CurrentAlpha() const;
+        float CurrentSlide() const;  // vertical offset in pixels, + is downwards
+
         float popupWidth = 400.0f;
         float popupHeight = 200.0f;
         float popupX = 0.0f;

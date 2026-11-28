@@ -1,6 +1,7 @@
 #pragma once
 #include "pch.h"
 #include "INPC.h"
+#include "ChestOpenFX.h"
 
 namespace Demo {
 	class RustyChestNPC : public INPC {
@@ -8,6 +9,7 @@ namespace Demo {
 		bool isOpened = false;
 		std::shared_ptr<sdlgf::Texture> openedTexture;
 		std::shared_ptr<sdlgf::AnimatedSprite> openedSprite;
+		ChestOpenFX openFX;
 		void MapCharacterVoices(std::unordered_map<std::wstring, std::string>& voiceMap) override {
 			voiceMap[L"RustyChest"] = "bleep20";
 		}
@@ -21,6 +23,13 @@ namespace Demo {
 		bool CanInteract() const override { return isPlayerNear && !isOpened; }
 
 		bool GetIsOpened() const { return isOpened; }
+		// Restores the opened state silently, e.g. when a save is loaded.
 		void SetOpened(bool state) { isOpened = state; }
+		// The player opens it: same as SetOpened(true), plus the hop and a burst of sparks.
+		void Open() {
+			if (isOpened) return;
+			isOpened = true;
+			openFX.Start(gd, GetWorldX(), GetWorldY());
+		}
 	};
 }

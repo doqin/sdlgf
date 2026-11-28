@@ -1,5 +1,6 @@
 ﻿#include "pch.h"
 #include "PopupManager.h"
+#include <SDL3/SDL_timer.h>
 #include "InputManager.h"
 #include <algorithm>
 #include <cmath>
@@ -109,6 +110,9 @@ namespace Demo {
         this->currentTitle = title;
         this->currentMessage = message;
         this->isActive = true;
+        this->closing = false;
+        this->openMs = 0.0f;
+        this->openStartTick = SDL_GetTicks();
         this->iconSprite = nullptr;
         this->iconTexture = nullptr;
         this->iconSize = 0.0f;
@@ -312,7 +316,7 @@ namespace Demo {
         if (!this->uiCamera) return;
 
         popupX = -popupWidth / 2.0f;
-        popupY = -popupHeight / 2.0f;
+        popupY = -popupHeight / 2.0f + CurrentSlide();
 
         if (activeButtons.empty()) return;
 
@@ -335,7 +339,36 @@ namespace Demo {
         internalTm->RebuildHierarchy();
     }
 
+    namespace {
+        constexpr float OPEN_MS = 210.0f;
+        constexpr float CLOSE_MS = 130.0f;
+        constexpr float RISE_PX = 26.0f;   // how far below its place the popup starts
+        constexpr float SINK_PX = 12.0f;   // how far it sinks while closing
+
+        sdlgf::Color WithAlpha(sdlgf::Color c, float a) {
+            const unsigned alpha = static_cast<unsigned>(static_cast<float>(c >> 24) * a + 0.5f) & 0xFFu;
+            return (c & 0x00FFFFFFu) | (alpha << 24);
+        }
+    }
+
+    float PopupManager::CurrentAlpha() const {
+        if (!isActive) return 1.0f - sdlgf::ease::Clamp01(closeMs / CLOSE_MS);
+        return sdlgf::ease::OutQuad(openMs / OPEN_MS);
+    }
+
+    float PopupManager::CurrentSlide() const {
+        if (!isActive) return SINK_PX * sdlgf::ease::InQuad(closeMs / CLOSE_MS);
+        return RISE_PX * (1.0f - sdlgf::ease::OutBack(openMs / OPEN_MS));
+    }
+
     void PopupManager::Close() {
+        // Keep drawing the popup for a moment so it fades away instead of vanishing. Closing a
+        // popup that is already closed must not restart the fade.
+        if (isActive) {
+            closing = true;
+            closeMs = 0.0f;
+            closeStartTick = SDL_GetTicks();
+        }
         this->isActive = false;
         keyboardNavigator.Reset();
     }
@@ -372,16 +405,34 @@ namespace Demo {
     }
 
     void PopupManager::DrawUI(unsigned long long deltaTime, sdlgf::Camera* uiCamera) {
-        if (!isActive || !game) return;
+        if ((!isActive && !closing) || !game) return;
+
+        // The clocks run here, in the one place that is called every frame the popup is on screen.
+        const unsigned long long now = SDL_GetTicks();
+        if (isActive) {
+            openMs = static_cast<float>(now - openStartTick);
+        }
+        else {
+            closeMs = static_cast<float>(now - closeStartTick);
+            if (closeMs >= CLOSE_MS) {
+                closing = false;
+                return;
+            }
+        }
+        const float alpha = CurrentAlpha();
+        // Buttons follow the popup's offset, and fade with it.
+        LayoutButtons();
+        for (auto& popupBtn : activeButtons) popupBtn->backgroundBtn->SetAlpha(alpha);
 
         float sw = static_cast<float>(game->GetVirtualWidth());
         float sh = static_cast<float>(game->GetVirtualHeight());
         auto gd = game->GetGraphicsDevice();
 
         gd->SetAlphaBlending(true);
-        gd->DrawRectangle(*uiCamera, -sw / 2.0f, -sh / 2.0f, (float)sw, (float)sh, 0x88000000, true);
+        gd->DrawRectangle(*uiCamera, -sw / 2.0f, -sh / 2.0f, (float)sw, (float)sh, WithAlpha(0x88000000, alpha), true);
         gd->SetAlphaBlending(false);
 
+        backgroundSprite->SetColor(WithAlpha(0xFFFFFFFF, alpha));
         backgroundSprite->Begin();
         backgroundSprite->SetPosition(popupX, popupY);
         backgroundSprite->Draw(*uiCamera, deltaTime);
@@ -391,8 +442,8 @@ namespace Demo {
 
         fontSprite->Begin();
         fontSprite->SetText(std::wstring(currentTitle));
-        fontSprite->SetColor(style.titleColor);
-        fontSprite->SetOutline(style.hasOutline, style.outlineColor, 2.0f);
+        fontSprite->SetColor(WithAlpha(style.titleColor, alpha));
+        fontSprite->SetOutline(style.hasOutline, WithAlpha(style.outlineColor, alpha), 2.0f);
 
         float titleW = fontSprite->GetWidth();
         float titleH = currentTitle.empty() ? 0.0f : fontSprite->GetHeight();
@@ -400,7 +451,7 @@ namespace Demo {
         fontSprite->Draw(*uiCamera, deltaTime);
 
         fontSprite->SetText(std::wstring(currentMessage));
-        fontSprite->SetColor(style.msgColor);
+        fontSprite->SetColor(WithAlpha(style.msgColor, alpha));
 
         const float contentTop = popupY + 25.0f + (currentTitle.empty() ? 0.0f : titleH + 20.0f);
         // Side icon: the icon and the message form one centred row, each centred vertically in it.
@@ -450,6 +501,7 @@ namespace Demo {
             const float iconX = sideW > 0.0f ? rowX : popupX + (popupWidth - iconSize) / 2.0f;
             const float iconY = sideW > 0.0f ? contentTop + (rowH - iconSize) / 2.0f : contentTop;
             gd->SetAlphaBlending(true);
+            iconSprite->SetColor(WithAlpha(0xFFFFFFFF, alpha));
             iconSprite->Begin();
             iconSprite->SetPosition(iconX, iconY);
             iconSprite->Draw(*uiCamera, deltaTime);
@@ -461,6 +513,6 @@ namespace Demo {
             btn->backgroundBtn->Draw(gd, deltaTime);
         }
 
-        keyboardNavigator.Draw(gd, *uiCamera, CollectKeyboardCandidates());
+        if (isActive) keyboardNavigator.Draw(gd, *uiCamera, CollectKeyboardCandidates());
     }
 }

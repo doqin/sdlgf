@@ -20,6 +20,9 @@ namespace Demo
 		int sliceLeftMargin = 0;
 		int sliceRightMargin = 0;
 		bool isSliced = false;
+	protected:
+		float alpha = 1.0f;
+	private:
 
 		void RebuildSliceSprite();
 	public:
@@ -40,6 +43,10 @@ namespace Demo
 		void Init(sdlgf::Camera* cam) override;
 		void SetSpriteScale(float scaleX, float scaleY);
 		void SetSpriteColor(sdlgf::Color color);
+		//Multiplies the frame's own opacity, 0..1. For fading a whole panel in and out; the
+		//button's own tint is left alone.
+		void SetAlpha(float a) { this->alpha = a < 0.0f ? 0.0f : (a > 1.0f ? 1.0f : a); }
+		float GetAlpha() const { return this->alpha; }
 		void Draw(sdlgf::GraphicsDevice* gd, unsigned long long deltaTime) override;
 		void SetSpriteRotation(float radians);
 		void SetSpriteOrigin(float x, float y);

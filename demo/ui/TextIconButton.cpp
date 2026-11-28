@@ -93,8 +93,12 @@ namespace Demo {
         fontSprite->Begin();
         fontSprite->SetText(std::wstring(currentText));
         fontSprite->SetScale(textScaleX, textScaleY);
-        fontSprite->SetColor(this->currentState == ButtonState::DISABLED ? disabledTextColor : textColor);
-        fontSprite->SetOutline(hasOutline, outlineColor, 2.0f);
+        auto fade = [this](sdlgf::Color c) {
+            const unsigned a = static_cast<unsigned>(static_cast<float>(c >> 24) * this->alpha + 0.5f) & 0xFFu;
+            return (c & 0x00FFFFFFu) | (a << 24);
+            };
+        fontSprite->SetColor(fade(this->currentState == ButtonState::DISABLED ? disabledTextColor : textColor));
+        fontSprite->SetOutline(hasOutline, fade(outlineColor), 2.0f);
 
         //the metrics come back unscaled, so apply the text scale before centring
         float tw = fontSprite->GetWidth() * textScaleX;

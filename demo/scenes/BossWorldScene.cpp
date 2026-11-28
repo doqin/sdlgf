@@ -452,7 +452,7 @@ void Demo::BossWorldScene::OnUpdate(unsigned long long deltaTime)
 				player->GetInventoryItems().AddItem(7, 1);
 				player->GetInventoryItems().AddItem(8, 1);
 				player->AddGear(2); // Data Extractor
-				rustyChest->SetOpened(true);
+				rustyChest->Open();
 			}
 			else {
 				dialogBuilder->AddLine(Tr(L"Rusty Chest"), Tr(L"Don't touch me. You ain't got the key!"));

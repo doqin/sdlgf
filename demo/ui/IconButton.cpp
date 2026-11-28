@@ -110,7 +110,15 @@ void Demo::IconButton::Draw(sdlgf::GraphicsDevice* gd, unsigned long long deltaT
 	//force min index when expectedIndex > frame counts
 	int finalIndex = std::min(expectedIndex, this->frameCount - 1);
 
+	//Fade the frame by scaling the alpha of whatever tint it already has, then put it back.
+	auto fadeColor = [this](sdlgf::Color c) {
+		const unsigned a = static_cast<unsigned>(static_cast<float>(c >> 24) * this->alpha + 0.5f) & 0xFFu;
+		return (c & 0x00FFFFFFu) | (a << 24);
+		};
+
 	if (this->isSliced && this->sliceSprite) {
+		const sdlgf::Color tint = this->sliceSprite->GetColor();
+		if (this->alpha < 1.0f) this->sliceSprite->SetColor(fadeColor(tint));
 		//stretch the frame to the button's current size instead of drawing it 1:1
 		this->sliceSprite->SetSrcRect(this->buttonRects[finalIndex]);
 		this->sliceSprite->SetTargetSize(this->width, this->height);
@@ -118,16 +126,19 @@ void Demo::IconButton::Draw(sdlgf::GraphicsDevice* gd, unsigned long long deltaT
 		this->sliceSprite->SetPosition(GetWorldX() + spriteOffsetX, GetWorldY() + spriteOffsetY + GetAnimOffsetY());
 		this->sliceSprite->Draw(*uiCamera, deltaTime);
 		this->sliceSprite->End();
+		if (this->alpha < 1.0f) this->sliceSprite->SetColor(tint);
 		return;
 	}
 
+	const sdlgf::Color spriteTint = this->sprite->GetColor();
+	if (this->alpha < 1.0f) this->sprite->SetColor(fadeColor(spriteTint));
 	this->sprite->SetSrcRect(this->buttonRects[finalIndex]);
 	this->sprite->Begin();
 	//Add offset to prevent the sprite from shifting out of the collision box after changing the pivot
 	this->sprite->SetPosition(GetWorldX() + spriteOffsetX, GetWorldY() + spriteOffsetY + GetAnimOffsetY());
 	this->sprite->Draw(*uiCamera, deltaTime);
 	this->sprite->End();
-
+	if (this->alpha < 1.0f) this->sprite->SetColor(spriteTint);
 }
 
 void Demo::IconButton::SetSpriteRotation(float radians) {

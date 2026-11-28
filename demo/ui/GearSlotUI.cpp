@@ -44,6 +44,8 @@ namespace Demo {
 	}
 
 	void GearSlotUI::SetGearID(int id) {
+		if (idSet && id != gearID && id != -1) popMs = 0.0f;
+		idSet = true;
 		gearID = id;
 		if (gearID != -1) {
 			auto blueprint = Demo::ItemData::GetInstance()->GetGearBlueprint(gearID);
@@ -54,6 +56,7 @@ namespace Demo {
 	}
 
 	void GearSlotUI::Update(unsigned long long deltaTime) {
+		if (popMs < 1e5f) popMs += static_cast<float>(deltaTime);
 		button->Update(deltaTime);
 	}
 
@@ -76,9 +79,26 @@ namespace Demo {
 				glowSprite->Begin(); glowSprite->Draw(*cam, deltaTime); glowSprite->End();
 			}
 
-			float offset = 2.0f * scale;
-			gearSprite->SetPosition(x + offset, y + offset);
+			// The gear grows from 55% to full size with an overshoot, about its own centre.
+			constexpr float POP_MS = 320.0f;
+			const float popT = sdlgf::ease::Clamp01(popMs / POP_MS);
+			const float k = 0.55f + 0.45f * sdlgf::ease::OutBack(popT);
+			const float s = scale * k;
+			const float centre = 2.0f * scale + 6.0f * scale; // 2px inset + half of the 12px icon
+			gearSprite->SetScale(s, s);
+			gearSprite->SetPosition(x + centre - 6.0f * s, y + centre - 6.0f * s);
 			gearSprite->Begin(); gearSprite->Draw(*cam, deltaTime); gearSprite->End();
+
+			// A bright ring that expands and fades as it lands.
+			if (popT < 1.0f) {
+				const float a = (1.0f - popT) * (1.0f - popT);
+				const float r = 8.0f * scale * (0.8f + 0.9f * sdlgf::ease::OutCubic(popT));
+				gd->SetAlphaBlending(true);
+				// DrawEllipse takes the ellipse's centre, not its top-left corner.
+				gd->DrawEllipse(*cam, x + 8.0f * scale, y + 8.0f * scale, r * 2.0f, r * 2.0f,
+					COLOR_ARGB(static_cast<int>(200.0f * a), 255, 230, 140), false);
+				gd->SetAlphaBlending(false);
+			}
 		}
 	}
 }

@@ -262,9 +262,10 @@ void Demo::Player::Update(unsigned long long deltaTime) {
 		toggleCooldown = 300.0f;
 	}
 
-	auto setupGearAnim = [&](int currentID, int& lastID, std::shared_ptr<sdlgf::AnimatedSprite>& animPtr) {
+	auto setupGearAnim = [&](int currentID, int& lastID, std::shared_ptr<sdlgf::AnimatedSprite>& animPtr, float& appear) {
 		if (currentID != lastID) {
 			lastID = currentID;
+			appear = 0.0f; // a newly equipped gear unfolds into its orbit
 			if (currentID != -1 && gearTex) {
 				auto bp = Demo::ItemData::GetInstance()->GetGearBlueprint(currentID);
 				if (bp && !bp->frames.empty()) {
@@ -277,8 +278,16 @@ void Demo::Player::Update(unsigned long long deltaTime) {
 		}
 		};
 
-	setupGearAnim(PlayerGlobalData::GetInstance()->GetEquippedActiveGearID(), lastActiveGearID, activeGearAnim);
-	setupGearAnim(PlayerGlobalData::GetInstance()->GetEquippedPassiveGearID(), lastPassiveGearID, passiveGearAnim);
+	setupGearAnim(PlayerGlobalData::GetInstance()->GetEquippedActiveGearID(), lastActiveGearID, activeGearAnim, activeGearAppear);
+	setupGearAnim(PlayerGlobalData::GetInstance()->GetEquippedPassiveGearID(), lastPassiveGearID, passiveGearAnim, passiveGearAppear);
+
+	// Toggling the map visuals (or dying) folds the drones in and out instead of cutting them.
+	{
+		const float target = (PlayerGlobalData::GetInstance()->GetShowGearOnMap() && !IsDead()) ? 1.0f : 0.0f;
+		const float step = static_cast<float>(deltaTime) / 380.0f;
+		activeGearAppear = sdlgf::MoveToward(activeGearAppear, target, step);
+		passiveGearAppear = sdlgf::MoveToward(passiveGearAppear, target, step);
+	}
 
 	if (activeGearAnim || passiveGearAnim) {
 		gearAnimTimer += deltaTime;
@@ -297,18 +306,20 @@ void Demo::Player::Update(unsigned long long deltaTime) {
 void Demo::Player::Draw(unsigned long long deltaTime) {
 	footprintEmitter->Draw(*camera, deltaTime);
 
-	bool showVisuals = Demo::PlayerGlobalData::GetInstance()->GetShowGearOnMap();
-
-	auto drawDrone = [&](std::shared_ptr<sdlgf::AnimatedSprite> anim, float phaseOffset, bool drawBehind) {
-		if (!anim) return;
+	// Each drone unfolds: it grows with a little overshoot, spreads out to its full orbit and fades in.
+	auto drawDrone = [&](std::shared_ptr<sdlgf::AnimatedSprite> anim, float appear, float phaseOffset, bool drawBehind) {
+		if (!anim || appear <= 0.01f) return;
 		auto [px, py] = GetWorldPosition();
-		const float gearScale = 0.75f;
+		const float grow = sdlgf::ease::OutBack(appear);
+		const float gearScale = 0.75f * grow;
 		float angle = gearAnimTimer * 0.002f + phaseOffset;
 
 		bool isBehind = std::sin(angle) < 0;
 		if (isBehind == drawBehind) {
-			float cx = px + std::cos(angle) * 25.0f;
-			float cy = py + 4.0f + std::sin(angle) * 6.0f;
+			const float orbit = sdlgf::ease::OutCubic(appear);
+			float cx = px + std::cos(angle) * 25.0f * orbit;
+			float cy = py + 4.0f + std::sin(angle) * 6.0f * orbit;
+			anim->SetColor(COLOR_ARGB(static_cast<int>(255.0f * sdlgf::ease::OutQuad(appear)), 255, 255, 255));
 			anim->SetScale(gearScale, gearScale);
 			anim->SetPosition(cx - (12.0f * gearScale / 2.0f), cy - (12.0f * gearScale / 2.0f));
 			anim->Begin();
@@ -317,10 +328,8 @@ void Demo::Player::Draw(unsigned long long deltaTime) {
 		}
 		};
 
-	if (showVisuals && !IsDead()) {
-		drawDrone(activeGearAnim, 0.0f, true);
-		drawDrone(passiveGearAnim, sdlgf::Pi, true);
-	}
+	drawDrone(activeGearAnim, activeGearAppear, 0.0f, true);
+	drawDrone(passiveGearAnim, passiveGearAppear, sdlgf::Pi, true);
 
 	if (!isInvincible || static_cast<int>(timeSinceTurnedInvincible / BLINKING_DURATION) % 2) {
 		switch (state) {
@@ -465,10 +474,9 @@ void Demo::Player::Draw(unsigned long long deltaTime) {
 		}
 	}
 
-	if (showVisuals && !IsDead()) {
-		drawDrone(activeGearAnim, 0.0f, false);
-		drawDrone(passiveGearAnim, sdlgf::Pi, false);
-	}
+	// The half of each orbit that passes in front of the player.
+	drawDrone(activeGearAnim, activeGearAppear, 0.0f, false);
+	drawDrone(passiveGearAnim, passiveGearAppear, sdlgf::Pi, false);
 
 	collider->Draw(graphicsDevice, *camera);
 

@@ -12,6 +12,10 @@ namespace Demo {
 		bool isCore = false;
 		float scale = 3.0f;
 		float x = 0, y = 0;
+		// A gear that lands in the slot pops in with a little overshoot and a flash of the glow.
+		// The first gear set after construction is adopted silently (the menu just opened).
+		float popMs = 1e6f;
+		bool idSet = false;
 
 		std::shared_ptr<sdlgf::StaticSprite> frameSprite;
 		std::shared_ptr<sdlgf::StaticSprite> glowSprite;

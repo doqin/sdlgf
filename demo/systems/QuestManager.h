@@ -55,6 +55,13 @@ namespace Demo {
 		std::map<std::string, QuestInfo> questDatabase;
 
 		//UI anim
+		// A new quest or a new objective pings the panel (gold edge + a wash) and rolls the text
+		// in; the panel opens when a quest is tracked and closes once it is completed.
+		std::wstring shownText;        // the text the panel last showed, to spot a change
+		float pingMs = -1.0f;          // < 0 = no ping running
+		float textInMs = 1e6f;         // ms since the text last changed
+		float panelShowT = 1.0f;       // 0 = closed, 1 = open
+		bool panelShowInit = false;    // the first Update snaps instead of animating
 		float animProgress = 1.0f;
 		float textScrollOffset = 0.0f;
 		float textScrollWaitTimer = 0.0f;
@@ -91,6 +98,9 @@ namespace Demo {
 			questText = Tr(L"Quest: ???");
 			isExpanded = true;
 			animProgress = 1.0f;
+			shownText.clear();
+			pingMs = -1.0f;
+			panelShowInit = false;
 			questMenuRequested = false;
 			InitQuestDatabase();
 		}

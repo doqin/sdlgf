@@ -13,6 +13,17 @@ namespace {
 	constexpr float PANEL_H = 30.0f;
 	constexpr sdlgf::Color PANEL_BG = 0xCC141410;
 	constexpr sdlgf::Color TEXT_COLOR = 0xFFFFD700;
+	constexpr float PING_MS = 800.0f;
+	constexpr float TEXT_IN_MS = 360.0f;
+	constexpr float TEXT_RISE_PX = 11.0f;
+	constexpr float PANEL_TOGGLE_MS = 420.0f;
+	constexpr sdlgf::Color PING_EDGE = 0xFFFFD700;
+
+	sdlgf::Color WithAlpha(sdlgf::Color c, float a) {
+		a = (std::max)(0.f, (std::min)(1.f, a));
+		const unsigned alpha = static_cast<unsigned>(static_cast<float>(c >> 24) * a + 0.5f) & 0xFFu;
+		return (c & 0x00FFFFFFu) | (alpha << 24);
+	}
 }
 
 //init quest here
@@ -151,6 +162,32 @@ void Demo::QuestManager::Update(unsigned long long deltaTime)
 		}
 	}
 
+	// A different text means a new quest or objective: ping the panel and roll the text in. The
+	// first text after a reset or a load is adopted silently.
+	if (questText != shownText) {
+		if (!shownText.empty()) {
+			pingMs = 0.0f;
+			textInMs = 0.0f;
+		}
+		shownText = questText;
+	}
+	const float dtMs = static_cast<float>(deltaTime);
+	if (pingMs >= 0.0f) {
+		pingMs += dtMs;
+		if (pingMs >= PING_MS) pingMs = -1.0f;
+	}
+	if (textInMs < 1e5f) textInMs += dtMs;
+
+	// The panel opens for a tracked quest and closes once it is completed.
+	const float showTarget = IsPanelVisible() ? 1.0f : 0.0f;
+	if (!panelShowInit) {
+		panelShowInit = true;
+		panelShowT = showTarget;
+	}
+	else {
+		panelShowT = sdlgf::MoveToward(panelShowT, showTarget, dtMs / PANEL_TOGGLE_MS);
+	}
+
 	//marquee when questText's too long
 	if (animProgress == 1.0f && !questText.empty() && IsPanelVisible()) 
 	{
@@ -188,7 +225,7 @@ void Demo::QuestManager::Draw(sdlgf::GraphicsDevice* gd, sdlgf::Camera* uiCamera
 	if (!isVisible) return;
 	if (btnToggle) btnToggle->Draw(gd, deltaTime);
 
-	if (animProgress <= 0.0f || questText.empty() || !IsPanelVisible()) return;
+	if (animProgress <= 0.0f || questText.empty() || panelShowT <= 0.001f) return;
 
 	float panelX = -virtualWidth / 2.0f + MARGIN_X;
 	float panelY = -virtualHeight / 2.0f + MARGIN_Y;
@@ -204,10 +241,21 @@ void Demo::QuestManager::Draw(sdlgf::GraphicsDevice* gd, sdlgf::Camera* uiCamera
 	//Ease Out Cubic for smoother slide
 	float t = animProgress - 1.0f;
 	float easeOut = (t * t * t + 1.0f);
-	float currentWidth = easeOut * targetPanelW;
+	float currentWidth = easeOut * targetPanelW * sdlgf::ease::InOutCubic(panelShowT);
 
 	gd->SetAlphaBlending(true);
 	gd->DrawRectangle(*uiCamera, textX, panelY, currentWidth, PANEL_H, PANEL_BG, true);
+	if (pingMs >= 0.0f) {
+		// A wash and a gold edge that fade out together.
+		float k = 1.0f - pingMs / PING_MS;
+		k *= k;
+		gd->DrawRectangle(*uiCamera, textX, panelY, currentWidth, PANEL_H, WithAlpha(0xFFFFFFFF, 0.22f * k), true);
+		const sdlgf::Color edge = WithAlpha(PING_EDGE, k);
+		gd->DrawRectangle(*uiCamera, textX, panelY, currentWidth, 2.0f, edge, true);
+		gd->DrawRectangle(*uiCamera, textX, panelY + PANEL_H - 2.0f, currentWidth, 2.0f, edge, true);
+		gd->DrawRectangle(*uiCamera, textX, panelY, 2.0f, PANEL_H, edge, true);
+		gd->DrawRectangle(*uiCamera, textX + currentWidth - 2.0f, panelY, 2.0f, PANEL_H, edge, true);
+	}
 	gd->SetAlphaBlending(false);
 
 	//scissor text
@@ -229,10 +277,13 @@ void Demo::QuestManager::Draw(sdlgf::GraphicsDevice* gd, sdlgf::Camera* uiCamera
 
 	fontSprite->Begin();
 	fontSprite->SetOutline(false);
-	fontSprite->SetColor(TEXT_COLOR);
+	// The text rolls up into place when it changes; the scissor box clips it as it arrives.
+	const float textIn = sdlgf::ease::Clamp01(textInMs / TEXT_IN_MS);
+	fontSprite->SetColor(WithAlpha(TEXT_COLOR, sdlgf::ease::OutQuad(textIn)));
 
 	float drawTextX = textX + 6.0f - textScrollOffset;
-	fontSprite->SetPosition(drawTextX, panelY + (PANEL_H - fontSprite->GetHeight()) / 2.0f);
+	fontSprite->SetPosition(drawTextX, panelY + (PANEL_H - fontSprite->GetHeight()) / 2.0f
+		+ TEXT_RISE_PX * (1.0f - sdlgf::ease::OutCubic(textIn)));
 	fontSprite->Draw(*uiCamera, deltaTime);
 
 	fontSprite->End();
@@ -391,6 +442,9 @@ void Demo::QuestManager::GenerateSaveData(nlohmann::json& outData) {
 }
 
 void Demo::QuestManager::RestoreSaveData(const nlohmann::json& inData) {
+	// Loading is not news: adopt whatever text and panel state results without pinging or collapsing.
+	shownText.clear();
+	panelShowInit = false;
 	if (inData.contains("questStates")) {
 		for (auto& item : inData["questStates"].items()) {
 			questStates[item.key()] = static_cast<QuestState>(item.value().get<int>());

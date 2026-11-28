@@ -440,7 +440,7 @@ void Demo::WorldSceneBase::DrawUI(unsigned long long deltaTime) {
 		}
 
 		if (chapterTitleUI) {
-			chapterTitleUI->Draw(&this->uiCamera, deltaTime);
+			chapterTitleUI->Draw(gd, &this->uiCamera, deltaTime);
 		}
 
 #ifdef _DEBUG

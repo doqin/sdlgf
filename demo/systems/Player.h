@@ -63,6 +63,9 @@ namespace Demo {
 		int lastActiveGearID = -2;
 		int lastPassiveGearID = -2;
 		float gearAnimTimer = 0.0f;
+		// 0..1 per drone: they unfold into their orbit when equipped or shown (H) and fold away when hidden
+		float activeGearAppear = 0.0f;
+		float passiveGearAppear = 0.0f;
 		// Particles
 		const float FOOTPRINT_OFFSET = 3.f;
 		std::shared_ptr<sdlgf::Texture> footprintTexture;

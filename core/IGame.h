@@ -56,6 +56,9 @@ namespace sdlgf {
 		virtual void OnRenderTargetsReset();
 		virtual void Update(unsigned long long deltaTime);
 		virtual void Draw(unsigned long long deltaTime);
+		/// Drawn after every scene, into the composed frame, before post-processing. For
+		/// full-screen effects that must sit above the scene stack: screen fades, transitions.
+		virtual void DrawOverlay(unsigned long long deltaTime);
 		virtual void Dispose();
 	};
 }

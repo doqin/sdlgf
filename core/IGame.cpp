@@ -99,12 +99,19 @@ void sdlgf::IGame::Draw(unsigned long long deltaTime)
 	graphicsDevice->SetVirtualTransform(scale, offsetX, offsetY);
 	sceneManager->DrawUI(deltaTime);
 
+	DrawOverlay(deltaTime);
+
 	postProcess->Apply(*frameTex, deltaTime);
 
 	graphicsDevice->RestoreRenderTarget();
 	graphicsDevice->SetViewport(0, 0, backBufferWidth, backBufferHeight);
 	graphicsDevice->BlitOpaque(frameTex.get());
 	graphicsDevice->Present();
+}
+
+void sdlgf::IGame::DrawOverlay(unsigned long long deltaTime)
+{
+	(void)deltaTime;
 }
 
 void sdlgf::IGame::Init()

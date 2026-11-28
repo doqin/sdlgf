@@ -5,6 +5,7 @@
 #include "MainMenu.h"
 #include "SettingsScene.h"
 #include "AudioManager.h"
+#include "ScreenTransition.h"
 #include <cwchar>
 #include <iterator>
 #include "SettingsManager.h"
@@ -190,6 +191,14 @@ void Demo::Game::Init() {
 	this->sceneManager->GoToNext();
 }
 
+void Demo::Game::DrawOverlay(unsigned long long deltaTime) {
+	// The UI camera is the one the scene manager just configured for this frame: zoomed to the
+	// letterbox scale, which is what the curtain needs to cover the bars as well as the play area.
+	if (auto* scene = this->sceneManager->GetCurrentScene()) {
+		ScreenTransition::Get().Draw(this->graphicsDevice, scene->GetUICamera());
+	}
+}
+
 void Demo::Game::Dispose() {
 	ScreenFX::Detach();
 	IGame::Dispose();
@@ -197,6 +206,7 @@ void Demo::Game::Dispose() {
 
 void Demo::Game::Update(unsigned long long deltaTime) {
 	IGame::Update(deltaTime);
+	ScreenTransition::Get().Update(deltaTime);
 #ifdef _DEBUG
 	fpsAccumulator += deltaTime;
 	fpsFrames++;

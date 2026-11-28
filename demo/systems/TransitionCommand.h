@@ -19,6 +19,7 @@ namespace Demo {
         int screenWidth;
         int screenHeight;
         int frame = 0;
+        bool started = false;
     public:
         TransitionCommand(Game* game, sdlgf::Camera* uiCamera, float duration, bool isTransitioningIn, int numPillars = 10);
         void Execute(unsigned long long deltaTime) override;

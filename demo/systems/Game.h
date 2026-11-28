@@ -10,6 +10,8 @@ namespace Demo {
 	Game(const UINT screenWidth, const UINT screenHeight) : IGame(screenWidth, screenHeight) {}
 	void Init() override;
 	void Update(unsigned long long deltaTime) override;
+	/// The screen transition is drawn here, above every scene.
+	void DrawOverlay(unsigned long long deltaTime) override;
 	void Dispose() override;
 	/// Builds every world scene once while logging the textures it requests, and writes one manifest
 	/// per world into `dir` (what the loading screen preloads). Returns false if a file cannot be written.

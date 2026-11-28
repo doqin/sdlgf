@@ -104,6 +104,7 @@ set(SDLGF_DEMO_SOURCES
     systems/ProjectileSystem.cpp
     systems/QuestManager.cpp
     systems/ScreenFX.cpp
+    systems/ScreenTransition.cpp
     systems/SaveGameState.cpp
     systems/SettingsManager.cpp
     systems/TextInputManager.cpp

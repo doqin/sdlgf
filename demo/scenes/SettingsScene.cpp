@@ -3,6 +3,7 @@
 #include "IconButton.h"
 #include "SettingsManager.h"
 #include "MainFont.h"
+#include "ScreenFX.h"
 #include "LocalizationManager.h"
 #include <algorithm>
 #include <cmath>
@@ -84,7 +85,8 @@ namespace Demo
 		//Only draw the fill bar if volume > 0 to prevent visual glitches
 		if (fill && bg && vol > 0.001f)
 		{
-			float fillWidth = SLIDER_DESIRED_WIDTH * vol;
+			// the nine-slice fill needs a minimum width (2 x 4px margins) or it renders garbled
+			float fillWidth = std::max(8.0f, SLIDER_DESIRED_WIDTH * vol);
 			fill->SetTargetSize(fillWidth, 7.0f);
 
 			fill->Begin();
@@ -114,11 +116,16 @@ namespace Demo
 		l.rendererY = l.resolutionY + ROW_H;
 		l.vsyncY = l.rendererY + ROW_H;
 
-		l.generalHeadingY = l.vsyncY + ROW_H + SECTION_GAP;
+		l.bloomY = l.vsyncY + ROW_H;
+		l.vignetteY = l.bloomY + ROW_H;
+		l.scanlinesY = l.vignetteY + ROW_H;
+
+		l.generalHeadingY = l.scanlinesY + ROW_H + SECTION_GAP;
 		l.languageY = l.generalHeadingY + HEADING_H;
 		l.moveSprintY = l.languageY + ROW_H;
 		l.moveSlowY = l.moveSprintY + ROW_H;
-		l.footnoteY = l.moveSlowY + ROW_H;
+		// the Video rows pushed the General section down: keep the footnote on screen
+		l.footnoteY = std::min(l.moveSlowY + ROW_H, screenH / 2.0f - 28.0f);
 
 		l.controlsHeadingY = y;
 		l.keybindStartY = y + HEADING_H;
@@ -243,6 +250,9 @@ namespace Demo
 		SetVolumeRowPosition(trackMaster, trackMasterFill, btnMasterDec, btnMasterInc, l.masterY);
 		SetVolumeRowPosition(trackMusic, trackMusicFill, btnMusicDec, btnMusicInc, l.musicY);
 		SetVolumeRowPosition(trackSFX, trackSFXFill, btnSFXDec, btnSFXInc, l.sfxY);
+		SetVolumeRowPosition(trackBloom, trackBloomFill, btnBloomDec, btnBloomInc, l.bloomY);
+		SetVolumeRowPosition(trackVignette, trackVignetteFill, btnVignetteDec, btnVignetteInc, l.vignetteY);
+		SetVolumeRowPosition(trackScanlines, trackScanlinesFill, btnScanlinesDec, btnScanlinesInc, l.scanlinesY);
 
 		backButton->SetLocalPosition(-screenW / 2.0f + 32.f, -screenH / 2.0f + 32.f);
 
@@ -298,6 +308,9 @@ namespace Demo
 		InitTrack(trackMaster, trackMasterFill, { 113, 483, 160, 490 }, { 65, 483, 112, 490 });
 		InitTrack(trackMusic, trackMusicFill, { 113, 499, 160, 506 }, { 65, 499, 112, 506 });
 		InitTrack(trackSFX, trackSFXFill, { 113, 515, 160, 522 }, { 65, 515, 112, 522 });
+		InitTrack(trackBloom, trackBloomFill, { 113, 483, 160, 490 }, { 65, 483, 112, 490 });
+		InitTrack(trackVignette, trackVignetteFill, { 113, 499, 160, 506 }, { 65, 499, 112, 506 });
+		InitTrack(trackScanlines, trackScanlinesFill, { 113, 515, 160, 522 }, { 65, 515, 112, 522 });
 
 		//LOCAL FUNCTION to init decs,inc buttons
 		auto CreateVolBtn = [&](int srcX, int srcY, const std::function<void(sdlgf::ITrigger*)>& action) {
@@ -321,6 +334,15 @@ namespace Demo
 
 		btnSFXDec = CreateVolBtn(240, 96, [](sdlgf::ITrigger*) { SettingsManager::GetInstance()->SetSfxVolume(std::max(0.0f, SettingsManager::GetInstance()->GetSfxVolume() - 0.2f)); });
 		btnSFXInc = CreateVolBtn(240, 112, [](sdlgf::ITrigger*) { SettingsManager::GetInstance()->SetSfxVolume(std::min(1.0f, SettingsManager::GetInstance()->GetSfxVolume() + 0.2f)); });
+
+		// Screen effect strengths: 5% steps, applied to the running game immediately
+		auto StepEffect = [](float current, float delta) { return std::round((current + delta) * 20.0f) / 20.0f; };
+		btnBloomDec = CreateVolBtn(240, 96, [StepEffect](sdlgf::ITrigger*) { auto s = SettingsManager::GetInstance(); s->SetBloomStrength(StepEffect(s->GetBloomStrength(), -0.05f)); ScreenFX::ApplySettings(); });
+		btnBloomInc = CreateVolBtn(240, 112, [StepEffect](sdlgf::ITrigger*) { auto s = SettingsManager::GetInstance(); s->SetBloomStrength(StepEffect(s->GetBloomStrength(), 0.05f)); ScreenFX::ApplySettings(); });
+		btnVignetteDec = CreateVolBtn(240, 96, [StepEffect](sdlgf::ITrigger*) { auto s = SettingsManager::GetInstance(); s->SetVignetteStrength(StepEffect(s->GetVignetteStrength(), -0.05f)); ScreenFX::ApplySettings(); });
+		btnVignetteInc = CreateVolBtn(240, 112, [StepEffect](sdlgf::ITrigger*) { auto s = SettingsManager::GetInstance(); s->SetVignetteStrength(StepEffect(s->GetVignetteStrength(), 0.05f)); ScreenFX::ApplySettings(); });
+		btnScanlinesDec = CreateVolBtn(240, 96, [StepEffect](sdlgf::ITrigger*) { auto s = SettingsManager::GetInstance(); s->SetScanlineStrength(StepEffect(s->GetScanlineStrength(), -0.05f)); ScreenFX::ApplySettings(); });
+		btnScanlinesInc = CreateVolBtn(240, 112, [StepEffect](sdlgf::ITrigger*) { auto s = SettingsManager::GetInstance(); s->SetScanlineStrength(StepEffect(s->GetScanlineStrength(), 0.05f)); ScreenFX::ApplySettings(); });
 
 		backButton = std::make_shared<Demo::IconButton>(transformManager, 0, 0, 96, 32, uiSheetTex, 3);
 		backButton->SetSpriteRects(sdlgf::Utils::CreateRectsVertical(96, 48, 48, 16, 3));
@@ -512,7 +534,7 @@ namespace Demo
 		SetupKeybindBtn("OPEN_MAP", L"Open map");
 
 		// Active Buttons
-		std::vector<std::shared_ptr<Demo::IButton>> buttons = { backButton, btnMasterDec, btnMasterInc, btnMusicDec, btnMusicInc, btnSFXDec, btnSFXInc, btnWindowedCheck, btnFullscreenCheck, btnVSyncOn, btnVSyncOff, btnLangEN, btnLangVI, btnMoveSprint, btnMoveSlow };
+		std::vector<std::shared_ptr<Demo::IButton>> buttons = { backButton, btnMasterDec, btnMasterInc, btnMusicDec, btnMusicInc, btnSFXDec, btnSFXInc, btnBloomDec, btnBloomInc, btnVignetteDec, btnVignetteInc, btnScanlinesDec, btnScanlinesInc, btnWindowedCheck, btnFullscreenCheck, btnVSyncOn, btnVSyncOff, btnLangEN, btnLangVI, btnMoveSprint, btnMoveSlow };
 		for (auto& row : keybindRows) buttons.push_back(row.button);
 		for (auto& btn : buttons)
 		{
@@ -684,6 +706,11 @@ namespace Demo
 			drawText(Tr(L"On"), CONTROL_COLUMN_X + OPTION_TEXT_GAP, l.vsyncY, white);
 			drawText(Tr(L"Off"), CONTROL_COLUMN_X + OPTION_SECOND_X + OPTION_TEXT_GAP, l.vsyncY, white);
 
+			//Screen effects (apply immediately)
+			drawText(Tr(L"Bloom"), LABEL_COLUMN_X, l.bloomY, white);
+			drawText(Tr(L"Vignette"), LABEL_COLUMN_X, l.vignetteY, white);
+			drawText(Tr(L"Scanlines"), LABEL_COLUMN_X, l.scanlinesY, white);
+
 			//General
 			DrawHeading(Tr(L"General"), PANEL_LEFT_X, l.generalHeadingY, PANEL_LEFT_W);
 			drawText(Tr(L"Language"), LABEL_COLUMN_X, l.languageY, white);
@@ -709,6 +736,9 @@ namespace Demo
 			DrawVolumeTrack(trackMaster, trackMasterFill, sm->GetMasterVolume(), { 65, 483, 112, 490 }, deltaTime);
 			DrawVolumeTrack(trackMusic, trackMusicFill, sm->GetMusicVolume(), { 65, 499, 112, 506 }, deltaTime);
 			DrawVolumeTrack(trackSFX, trackSFXFill, sm->GetSfxVolume(), { 65, 515, 112, 522 }, deltaTime);
+			DrawVolumeTrack(trackBloom, trackBloomFill, sm->GetBloomStrength(), { 65, 483, 112, 490 }, deltaTime);
+			DrawVolumeTrack(trackVignette, trackVignetteFill, sm->GetVignetteStrength(), { 65, 499, 112, 506 }, deltaTime);
+			DrawVolumeTrack(trackScanlines, trackScanlinesFill, sm->GetScanlineStrength(), { 65, 515, 112, 522 }, deltaTime);
 
 			//draw buttons
 			for (auto& btn : uiButtons) btn->Draw(gd, deltaTime);

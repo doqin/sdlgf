@@ -2,6 +2,7 @@
 #include "Player.h"
 #include "DamageTextManager.h"
 #include "SettingsManager.h"
+#include "ScreenFX.h"
 #include "IDraggable.h"
 #include "IEnemy.h"
 
@@ -515,6 +516,8 @@ bool Demo::Player::TakeDamage(float damage, bool ignoreArmor) {
 
 	if (healthAfter <= 0 && healthBefore > 0) sdlgf::AudioManager::GetInstance()->Play("player_dead", false, 0.3f);
 	if (actualDamage > 0) sdlgf::AudioManager::GetInstance()->PlayRandom("take_dmg", 0.8f);
+	if (healthAfter <= 0 && healthBefore > 0) Demo::ScreenFX::PlayerDied();
+	else if (actualDamage > 0) Demo::ScreenFX::PlayerHurt(actualDamage);
 
 	auto [x, y] = GetWorldPosition();
 	Demo::DamageTextManager::GetInstance()->Spawn(actualDamage, x, y - 16.0f, Demo::TextType::TakeDamage);

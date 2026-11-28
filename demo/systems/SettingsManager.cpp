@@ -6,6 +6,15 @@
 
 namespace Demo
 {
+	namespace {
+		// A malformed value keeps the current setting instead of aborting the whole load.
+		float ParseFloat(const std::string& text, float fallback)
+		{
+			try { return std::stof(text); }
+			catch (const std::exception&) { return fallback; }
+		}
+	}
+
 	SettingsManager* SettingsManager::instance = nullptr;
 	SettingsManager::SettingsManager() {
 		supportedResolutions = {
@@ -27,6 +36,10 @@ namespace Demo
 		this->currentLanguage = Language::EN;
 		this->rendererBackend.clear();
 		this->vsync = true;
+		this->fxBloom = 0.1f;
+		this->fxVignette = 0.25f;
+		this->fxScanlines = 0.5f;
+		this->fxHitFeedback = true;
 		this->movementStyle = MovementStyle::ShiftToSprint;
 
 		keybinds["MOVE_LEFT"] = DIK_A;
@@ -81,6 +94,11 @@ namespace Demo
 			else if (key == "MOVEMENT_STYLE") this->movementStyle = (value == "SHIFT_TO_SLOW") ? MovementStyle::ShiftToSlow : MovementStyle::ShiftToSprint;
 			else if (key == "RENDERER") this->rendererBackend = (value == "AUTO") ? "" : value;
 			else if (key == "VSYNC") this->vsync = (value != "0");
+			else if (key == "FX_BLOOM_STRENGTH") this->SetBloomStrength(ParseFloat(value, this->fxBloom));
+			else if (key == "FX_VIGNETTE_STRENGTH") this->SetVignetteStrength(ParseFloat(value, this->fxVignette));
+			else if (key == "FX_SCANLINE_STRENGTH") this->SetScanlineStrength(ParseFloat(value, this->fxScanlines));
+			else if (key == "FX_BLOOM" || key == "FX_VIGNETTE" || key == "FX_SCANLINES") {} // on/off flags of an earlier version
+			else if (key == "FX_HIT_FEEDBACK") this->fxHitFeedback = (value != "0");
 			else this->keybinds[key] = std::stoi(value);
 		}
 
@@ -102,6 +120,10 @@ namespace Demo
 		file << "MOVEMENT_STYLE=" << (movementStyle == MovementStyle::ShiftToSlow ? "SHIFT_TO_SLOW" : "SHIFT_TO_SPRINT") << "\n";
 		file << "RENDERER=" << (rendererBackend.empty() ? "AUTO" : rendererBackend) << "\n";
 		file << "VSYNC=" << (vsync ? 1 : 0) << "\n";
+		file << "FX_BLOOM_STRENGTH=" << fxBloom << "\n";
+		file << "FX_VIGNETTE_STRENGTH=" << fxVignette << "\n";
+		file << "FX_SCANLINE_STRENGTH=" << fxScanlines << "\n";
+		file << "FX_HIT_FEEDBACK=" << (fxHitFeedback ? 1 : 0) << "\n";
 		for (const auto& pair : keybinds)
 		{
 			file << pair.first << "=" << pair.second << "\n";

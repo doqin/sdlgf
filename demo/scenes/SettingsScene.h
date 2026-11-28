@@ -26,7 +26,7 @@ namespace Demo
     constexpr float KEYBIND_LABEL_X = PANEL_RIGHT_X;
     constexpr float KEYBIND_BUTTON_X = PANEL_RIGHT_X + 190.0f;
 
-    constexpr float HEADING_TOP = 80.0f;     // heading baseline offset from the top of the screen
+    constexpr float HEADING_TOP = 72.0f;     // heading baseline offset from the top of the screen
     constexpr float HEADING_H = 34.0f;       // heading text + rule, before the first row
     constexpr float ROW_H = 38.0f;           // pitch of a settings row (controls are 32px tall)
     constexpr float KEYBIND_ROW_H = 44.0f;
@@ -87,6 +87,13 @@ namespace Demo
         std::shared_ptr<Demo::IconButton> btnMusicDec, btnMusicInc;
         std::shared_ptr<Demo::IconButton> btnSFXDec, btnSFXInc;
 
+        //screen effect strength UI (same -/+ and track as the volumes)
+        std::shared_ptr<sdlgf::NineSliceSprite> trackBloom, trackVignette, trackScanlines;
+        std::shared_ptr<sdlgf::NineSliceSprite> trackBloomFill, trackVignetteFill, trackScanlinesFill;
+        std::shared_ptr<Demo::IconButton> btnBloomDec, btnBloomInc;
+        std::shared_ptr<Demo::IconButton> btnVignetteDec, btnVignetteInc;
+        std::shared_ptr<Demo::IconButton> btnScanlinesDec, btnScanlinesInc;
+
         //keybind UI - one row per rebindable action; add a line in Init() to add a keybind
         struct KeybindRow {
             std::string action;
@@ -100,7 +107,7 @@ namespace Demo
         struct Layout {
             float audioHeadingY, masterY, musicY, sfxY;
             float videoHeadingY, displayY, resolutionY;
-            float rendererY, vsyncY;
+            float rendererY, vsyncY, bloomY, vignetteY, scanlinesY;
             float generalHeadingY, languageY, moveSprintY, moveSlowY;
             float footnoteY;
             float controlsHeadingY, keybindStartY;

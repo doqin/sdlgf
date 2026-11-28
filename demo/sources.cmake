@@ -100,6 +100,7 @@ set(SDLGF_DEMO_SOURCES
     systems/Player.cpp
     systems/ProjectileSystem.cpp
     systems/QuestManager.cpp
+    systems/ScreenFX.cpp
     systems/SaveGameState.cpp
     systems/SettingsManager.cpp
     systems/TextInputManager.cpp

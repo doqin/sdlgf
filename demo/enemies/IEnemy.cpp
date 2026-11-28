@@ -9,6 +9,7 @@
 #include "InputManager.h"
 #include "PopUpMessage.h"
 #include "StatusDisplay.h"
+#include "ScreenFX.h"
 #include <typeinfo>
 void Demo::IEnemy::InitCardSpawnTrigger(sdlgf::Camera* camera, float width, float height)
 {
@@ -482,7 +483,10 @@ bool Demo::IEnemy::TakeDamage(float damage, bool ignoreArmor)
 	if (health < 0) health = 0;
 	CheckHurtLine();
 
-	if (actualDamage > 0) sdlgf::AudioManager::GetInstance()->PlayRandom("take_dmg", 0.8f);
+	if (actualDamage > 0) {
+		sdlgf::AudioManager::GetInstance()->PlayRandom("take_dmg", 0.8f);
+		Demo::ScreenFX::EnemyHit();
+	}
 
 	damageIndicators.push_back(DamageIndicator{
 		L"-" + std::to_wstring(static_cast<int>(std::round(actualDamage))),

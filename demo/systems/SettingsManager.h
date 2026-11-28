@@ -1,8 +1,8 @@
 ﻿#pragma once
 #include "sdlgf.h"
+#include <algorithm>
 
-namespace Demo
-{
+namespace Demo {
 	struct Resolution {
 		int width;
 		int height;
@@ -19,9 +19,8 @@ namespace Demo
 		ShiftToSlow
 	};
 
-	class SettingsManager
-	{
-	private:
+	class SettingsManager {
+	  private:
 		static SettingsManager* instance;
 		SettingsManager();
 
@@ -32,22 +31,27 @@ namespace Demo
 		std::map<std::string, int> keybinds;
 
 		std::string configFilePath;
-		bool isFullscreen;
+		bool isFullscreen = true;
 
 		std::vector<Resolution> supportedResolutions;
 		int currentResIndex;
 
-		std::string rendererBackend;   // SDL render driver name; empty = Auto
-		std::string launchedRendererBackend;  // what the running renderer was created with
+		std::string rendererBackend;		 // SDL render driver name; empty = Auto
+		std::string launchedRendererBackend; // what the running renderer was created with
 		bool vsync = true;
+
+		// Post-processing (see ScreenFX); all apply live
+		float fxBloom = 0.1f; // strengths, 0 = off .. 1 = full
+		float fxVignette = 0.35f;
+		float fxScanlines = 0.15f;
+		bool fxHitFeedback = true;
 
 		Language currentLanguage;
 		MovementStyle movementStyle = MovementStyle::ShiftToSprint;
-	public:
-		static SettingsManager* GetInstance()
-		{
-			if (!instance)
-			{
+
+	  public:
+		static SettingsManager* GetInstance() {
+			if (!instance) {
 				instance = new SettingsManager();
 				instance->LoadSettings();
 			}
@@ -95,10 +99,21 @@ namespace Demo
 		void SetVSync(bool enabled) { this->vsync = enabled; }
 		bool GetVSync() const { return this->vsync; }
 
+		// Strength of each effect, clamped to [0, 1]; 0 turns it off.
+		void SetBloomStrength(float strength) { this->fxBloom = std::clamp(strength, 0.0f, 1.0f); }
+		float GetBloomStrength() const { return this->fxBloom; }
+		void SetVignetteStrength(float strength) { this->fxVignette = std::clamp(strength, 0.0f, 1.0f); }
+		float GetVignetteStrength() const { return this->fxVignette; }
+		void SetScanlineStrength(float strength) { this->fxScanlines = std::clamp(strength, 0.0f, 1.0f); }
+		float GetScanlineStrength() const { return this->fxScanlines; }
+		// Colour fringing and screen flashes when something gets hit
+		void SetHitFeedbackEnabled(bool enabled) { this->fxHitFeedback = enabled; }
+		bool GetHitFeedbackEnabled() const { return this->fxHitFeedback; }
+
 		void SetLanguage(Language lang) { this->currentLanguage = lang; }
 		Language GetLanguage() const { return this->currentLanguage; }
 
 		void SetMovementStyle(MovementStyle style) { this->movementStyle = style; }
 		MovementStyle GetMovementStyle() const { return this->movementStyle; }
 	};
-}
+} // namespace Demo

@@ -11,6 +11,7 @@
 #include "SplashScene.h"
 #include "SaveGameState.h"
 #include "AssetManifest.h"
+#include "ScreenFX.h"
 void Demo::Game::Init() {
 	srand(static_cast<unsigned int>(time(NULL)));
 	// The first GetInstance() loads config.ini; the renderer is created from it
@@ -19,6 +20,7 @@ void Demo::Game::Init() {
 	SettingsManager::GetInstance()->SetLaunchedRendererBackend(rendererName); // may differ from the config after a fallback
 	SettingsManager::GetInstance()->LoadSettings();
 	SettingsManager::GetInstance()->ApplyResolution();
+	ScreenFX::Attach(&GetPostProcess());
 
 	auto audio = sdlgf::AudioManager::GetInstance();
 	audio->Init();
@@ -186,6 +188,11 @@ void Demo::Game::Init() {
 
 #endif
 	this->sceneManager->GoToNext();
+}
+
+void Demo::Game::Dispose() {
+	ScreenFX::Detach();
+	IGame::Dispose();
 }
 
 void Demo::Game::Update(unsigned long long deltaTime) {

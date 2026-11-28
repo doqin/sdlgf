@@ -101,7 +101,7 @@ namespace Demo {
         float th = fontSprite->GetHeight() * textScaleY;
 
         float renderX = GetWorldX();
-        float renderY = GetWorldY();
+        float renderY = GetWorldY() + GetAnimOffsetY();
 
         //look up offset based on current state
         if (stateOffsetsY.find(this->currentState) != stateOffsetsY.end()) {

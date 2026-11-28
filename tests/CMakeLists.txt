@@ -45,6 +45,11 @@ if(WIN32 AND SDLGF_D3DX_CROSSCHECK)
 endif()
 add_test(NAME math COMMAND sdlgf_math_test)
 
+# --- Easing / tween / shake helpers (header only) ---------------------------------------------------
+add_executable(sdlgf_tween_test tween_test.cpp)
+target_include_directories(sdlgf_tween_test PRIVATE ${SDLGF_CORE_INCLUDES})
+add_test(NAME tween COMMAND sdlgf_tween_test)
+
 # --- Text layout/rasterisation (SDL_ttf), checked against the golden images and GDI measurements ----
 add_executable(sdlgf_text_test
     text_test.cpp

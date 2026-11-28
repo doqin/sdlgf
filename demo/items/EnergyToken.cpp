@@ -55,7 +55,9 @@ namespace Demo {
 		if (isCollected) return;
 		isCollected = true;
 
-		scene->AddEnergyPieceToken();
+		// The scene draws a copy flying to the HUD counter, so the world sprite goes away at once.
+		scene->AddEnergyPieceToken(GetWorldX(), GetWorldY() + floatOffset);
+		alpha = 0;
 		sdlgf::AudioManager::GetInstance()->PlayRandom("token_collect", 0.3f);
 	}
 

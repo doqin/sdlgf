@@ -19,6 +19,8 @@ namespace Demo
 		void PlayerHurt(float damage);
 		/// The player died.
 		void PlayerDied();
+		/// A battle was won: a warm flash.
+		void Victory();
 		/// An enemy was hit: a faint fringe pulse.
 		void EnemyHit();
 	}

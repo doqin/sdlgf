@@ -25,6 +25,19 @@ namespace Demo
 
 		std::string btnHoverSfxName = "btn_hover";
 		std::string btnClickSfxName = "btn_click";
+
+		//hover/press animation: 0..1 progress, eased when read through GetAnimOffsetY()
+		static constexpr float HOVER_MS = 110.f;
+		static constexpr float PRESS_MS = 60.f;
+		static constexpr float HOVER_LIFT_PX = 2.f;
+		static constexpr float PRESS_SINK_PX = 3.f;
+		float hoverT = 0.f;
+		float pressT = 0.f;
+		bool animEnabled = true;
+
+		void TickAnim(unsigned long long deltaTime);
+		//vertical draw offset for the current hover/press animation (negative = up)
+		float GetAnimOffsetY() const;
 	public:
 
 		IButton(std::shared_ptr<sdlgf::TransformManager> tm, float x, float y, float w, float h, int frames = 3)
@@ -59,6 +72,9 @@ namespace Demo
 			this->height = h;
 			if (this->trigger) this->trigger->SetSize(w, h);
 		}
+
+		//turn the hover lift / press sink off for buttons whose artwork must stay put
+		void SetHoverAnimation(bool enabled) { this->animEnabled = enabled; if (!enabled) { hoverT = 0.f; pressT = 0.f; } }
 
 		void SetState(ButtonState state) { this->currentState = state; }
 		ButtonState GetState() const { return this->currentState; }

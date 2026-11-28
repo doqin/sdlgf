@@ -91,6 +91,9 @@ set(SDLGF_DEMO_SOURCES
     systems/AssetManifest.cpp
     systems/AuthTerminal.cpp
     systems/Debug.cpp
+    systems/CardFlightFX.cpp
+    systems/CardImpactFX.cpp
+    systems/CardScreenFX.cpp
     systems/DrawUtils.cpp
     systems/Game.cpp
     systems/HackTerminal.cpp

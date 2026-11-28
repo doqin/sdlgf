@@ -18,6 +18,9 @@
 #include "EnergyToken.h"
 #include "GoldToken.h"
 #include "BattleTutorial.h"
+#include "CardImpactFX.h"
+#include "CardFlightFX.h"
+#include "CardScreenFX.h"
 #include <typeindex>
 
 namespace Demo {
@@ -77,6 +80,29 @@ namespace Demo {
 		std::vector<std::string> battleCardDrops;
 		bool isBattleEnding = false;
 		bool isDefeatSequence = false;
+		// HP panel animation: the digits roll to the new value, the cells flash red/green and the
+		// panel shakes when damage lands.
+		sdlgf::Tween hpDisplay;
+		sdlgf::Tween hpFlash;
+		sdlgf::Shake hpShake;
+		float hpLast = -1.f;
+		bool hpFlashHeal = false;
+		void SyncHpAnim(float hp, unsigned long long deltaTime);
+		// Full-width VICTORY / DEFEAT title: a dark band opens, the text pops in, holds, fades out.
+		std::wstring bannerText;
+		sdlgf::Color bannerColor = 0xFFFFFFFF;
+		float bannerMs = -1.f; // < 0 = not showing
+		float bannerHoldMs = 0.f;
+		CardImpactFX cardImpactFX;
+		CardFlightFX cardFlightFX;
+		CardScreenFX cardScreenFX;
+		// Sends a ghost of a swept card to the discard pile: faded out on the way (non-persistent
+		// cards) or flown there and tucked in (everything else). The card itself is untouched.
+		void FlyCardToDiscard(const std::shared_ptr<ICard>& card, bool fade, float delayMs);
+		bool bannerIsTurn = false; // turn style: a thinner band that sweeps in from the left and out to the right
+		void StartResultBanner(const std::wstring& text, sdlgf::Color color, float holdMs);
+		void StartTurnBanner(int turn);
+		void DrawResultBanner(sdlgf::GraphicsDevice* gd, unsigned long long deltaTime);
 		float defeatElapsedMs = 0.f;
 		float defeatFadeAlpha = 0.f;
 		bool defeatPopupShown = false;
@@ -436,8 +462,29 @@ namespace Demo {
 		void DrawCardsNow(int amount);
 		// Shows a message immediately instead of queueing it behind other queued commands.
 		void QueuePopUpMessage(const std::wstring& msg) { if (popUpMessage) popUpMessage->ShowMessage(msg); }
+		// Plays the colour effect of a card that is hitting the enemy at (x, y) in battle-world space.
+		void SpawnCardImpact(CardTemplate face, float x, float y) { cardImpactFX.Spawn(face, x, y); }
+		void SpawnWideCardImpact(CardTemplate face, float x0, float x1, float y) { cardImpactFX.SpawnWide(face, x0, x1, y); }
+		// Cards that act on no enemy tint and animate the whole screen.
+		void PlayCardScreenFX(CardTemplate face);
+		// Flies a ghost of `card` from its place at each target in turn - one enemy each, or every
+		// enemy for a card that hits all of them - and then back. The card is hidden meanwhile.
+		// onReachTarget(i) runs as the ghost lands on target i, onHome when it is back.
+		void StartCardLunge(std::weak_ptr<IStatementCard> card, const std::vector<std::pair<float, float>>& targets,
+			std::function<void(size_t)> onReachTarget, std::function<void()> onHome);
 		void AddPendingGoldTokenReward(int amount) { pendingGoldTokenReward += amount; }
 		void SpawnRandomToken(float x, float y);
-		void AddEnergyPieceToken();
+		// fromX/fromY: where the token was collected, so a copy can fly up to the HUD counter.
+		void AddEnergyPieceToken(float fromX, float fromY);
+		void AddEnergyPieceToken() { AddEnergyPieceToken(0.f, 0.f); }
+	private:
+		struct EnergyFlyer { float x0, y0, ms; };
+		static constexpr float ENERGY_FLY_MS = 520.f;
+		std::vector<EnergyFlyer> energyFlyers;
+		std::shared_ptr<sdlgf::StaticSprite> energyFlySprite;
+		sdlgf::Tween energyPunch; // 1 -> 0 wobble of the HUD icon when a flyer lands
+		float energyHudX = 0.f, energyHudY = 0.f; // HUD icon top-left, written while drawing
+		void UpdateEnergyFlyers(unsigned long long deltaTime);
+		void DrawEnergyFlyers(unsigned long long deltaTime);
 	};
 }

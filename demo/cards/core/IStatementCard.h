@@ -58,7 +58,39 @@ namespace Demo {
 		bool OnDrop(std::shared_ptr<IDraggable> other) override { return false; }
 
 		bool TryReclaim(std::weak_ptr<sdlgf::IGameObject> oldParent) override;
+
+		// Visual feedback. Both only draw rings around the card, so they never move or resize it.
+		// Ping: a ring that expands off the card, played when it is placed into a block.
+		void TriggerPlacedPing();
+		// Glow: a bright edge and a white flash that fade, played as the block executes the card.
+		void TriggerExecuteGlow();
+		// True from the moment a lunge starts until Execute() has handed back its result.
+		bool HasPendingStep() const { return awaitingImpact || impactResolved; }
+		// While a ghost of the card is flying (lunge), the card itself is not drawn.
+		void SetFlightHidden(bool hidden) { flightHidden = hidden; }
+		bool IsFlightHidden() const { return flightHidden; }
 	protected:
+		sdlgf::Tween pingProgress; // 0 -> 1 while a ping plays
+		sdlgf::Tween glow;         // 1 -> 0 while a glow plays
+		bool pingActive = false;
+		void DrawHighlights(unsigned long long deltaTime);
+		// A targeted card does not resolve the instant it is executed: its face flies to the enemy
+		// first and the effects land on arrival. Execute() returns false while that is in flight, and
+		// the block keeps polling it (HasPendingStep) until it reports the step's real result.
+		bool awaitingImpact = false;
+		bool impactResolved = false;
+		bool impactResult = false;
+		int lungeSerial = 0;      // bumped by ResetExecution so a stale flight cannot resolve a later turn
+		bool flightHidden = false;
+		// One execution step now: glow, hit effects, the card's logic. Returns Execute()'s result.
+		bool ExecuteNow(bool glowNow, bool withFX = true);
+		void StartLunge(const std::vector<std::shared_ptr<IEnemy>>& hit, bool wide);
+		// Living enemies this step affects, in order; `wide` is set when it is aimed at all of them.
+		std::vector<std::shared_ptr<IEnemy>> EnemiesToHit(bool& wide) const;
+		// Plays this card's colour effect on every enemy it is hitting.
+		void PlayImpactFX(const std::vector<std::shared_ptr<IEnemy>>& hit, bool wide);
+		// Just the sweeping slash a card that hits everyone draws across the whole group.
+		void PlayWideSweep(const std::vector<std::shared_ptr<IEnemy>>& hit);
 		bool isDone = false;
 		int stepsDone = 0;
 

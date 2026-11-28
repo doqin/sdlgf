@@ -25,6 +25,7 @@ void Demo::IButton::Update(unsigned long long deltaTime)
 
 	if (this->currentState == ButtonState::LISTENING || this->currentState == ButtonState::DISABLED)
 	{
+		TickAnim(deltaTime);
 		return;
 	}
 
@@ -58,6 +59,23 @@ void Demo::IButton::Update(unsigned long long deltaTime)
 	{
 		sdlgf::AudioManager::GetInstance()->Play(btnClickSfxName);
 	}
+
+	TickAnim(deltaTime);
+}
+
+void Demo::IButton::TickAnim(unsigned long long deltaTime)
+{
+	const bool hovered = this->currentState == ButtonState::HOVER || this->currentState == ButtonState::CLICKED;
+	const bool pressed = this->currentState == ButtonState::CLICKED;
+	const float dt = static_cast<float>(deltaTime);
+	hoverT = sdlgf::MoveToward(hoverT, hovered ? 1.f : 0.f, dt / HOVER_MS);
+	pressT = sdlgf::MoveToward(pressT, pressed ? 1.f : 0.f, dt / PRESS_MS);
+}
+
+float Demo::IButton::GetAnimOffsetY() const
+{
+	if (!animEnabled) return 0.f;
+	return -HOVER_LIFT_PX * sdlgf::ease::OutBack(hoverT) + PRESS_SINK_PX * sdlgf::ease::OutQuad(pressT);
 }
 
 void Demo::IButton::PlayHoverSfx()

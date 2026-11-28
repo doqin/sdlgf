@@ -115,7 +115,7 @@ void Demo::IconButton::Draw(sdlgf::GraphicsDevice* gd, unsigned long long deltaT
 		this->sliceSprite->SetSrcRect(this->buttonRects[finalIndex]);
 		this->sliceSprite->SetTargetSize(this->width, this->height);
 		this->sliceSprite->Begin();
-		this->sliceSprite->SetPosition(GetWorldX() + spriteOffsetX, GetWorldY() + spriteOffsetY);
+		this->sliceSprite->SetPosition(GetWorldX() + spriteOffsetX, GetWorldY() + spriteOffsetY + GetAnimOffsetY());
 		this->sliceSprite->Draw(*uiCamera, deltaTime);
 		this->sliceSprite->End();
 		return;
@@ -124,7 +124,7 @@ void Demo::IconButton::Draw(sdlgf::GraphicsDevice* gd, unsigned long long deltaT
 	this->sprite->SetSrcRect(this->buttonRects[finalIndex]);
 	this->sprite->Begin();
 	//Add offset to prevent the sprite from shifting out of the collision box after changing the pivot
-	this->sprite->SetPosition(GetWorldX() + spriteOffsetX, GetWorldY() + spriteOffsetY);
+	this->sprite->SetPosition(GetWorldX() + spriteOffsetX, GetWorldY() + spriteOffsetY + GetAnimOffsetY());
 	this->sprite->Draw(*uiCamera, deltaTime);
 	this->sprite->End();
 

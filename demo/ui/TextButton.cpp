@@ -103,7 +103,7 @@ void Demo::TextButton::Draw(sdlgf::GraphicsDevice* gd, unsigned long long deltaT
 	else if (this->currentState == ButtonState::DISABLED) stateIndex = 3;
 
 	auto currX = this->GetWorldX();
-	auto currY = this->GetWorldY();
+	auto currY = this->GetWorldY() + GetAnimOffsetY();
 
 	if (hasOutline && gd && uiCamera) {
 		float outW = (this->width + paddingX * 2 + outlineThickness * 2) * GetWorldScaleX();

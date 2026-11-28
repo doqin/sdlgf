@@ -8,6 +8,7 @@
 #include "SceneManager.h"
 #include "Sprites.h"
 #include "Utils.h"
+#include "Tween.h"
 #include "InputManager.h"
 #include "DebugDraw.h"
 #include "Font.h"

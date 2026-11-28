@@ -48,6 +48,12 @@ void Demo::ScreenFX::PlayerDied()
 	g_post->Flash(static_cast<sdlgf::Color>(sdlgf::ColorF(1.0f, 0.0f, 0.0f, 0.6f)), 800.0f);
 }
 
+void Demo::ScreenFX::Victory()
+{
+	if (!HitFeedback()) return;
+	g_post->Flash(static_cast<sdlgf::Color>(sdlgf::ColorF(1.0f, 0.92f, 0.6f, 0.35f)), 600.0f);
+}
+
 void Demo::ScreenFX::EnemyHit()
 {
 	if (!HitFeedback()) return;

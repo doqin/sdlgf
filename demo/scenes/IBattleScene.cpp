@@ -16,6 +16,7 @@
 #include "BossWorldScene.h"
 #include "SettingsManager.h"
 #include "DrawUtils.h"
+#include "ScreenFX.h"
 #include "VirtualBattleState.h"
 #include "RNG.h"
 #include "BattleMenu.h"
@@ -111,6 +112,12 @@ void Demo::IBattleScene::StartBattle() {
 	isDefeatSequence = false;
 	defeatElapsedMs = 0.f;
 	defeatFadeAlpha = 0.f;
+	bannerMs = -1.f;
+	energyFlyers.clear();
+	energyPunch.Snap(0.f);
+	cardImpactFX.Clear();
+	cardFlightFX.FinishAll();
+	cardScreenFX.Clear();
 	pendingReturnToPreviousScene = false;
 	static std::random_device rd;
 	static std::mt19937 gen(rd());
@@ -120,7 +127,8 @@ void Demo::IBattleScene::StartBattle() {
 		popUpMessage->Reset();
 		popUpMessage->ClearHistory(); // the log's timestamps count from the start of the battle
 	}
-	popUpMessage->ShowMessage(Tr(L"Turn ") + std::to_wstring(currentTurn), 3.f);
+	popUpMessage->LogMessage(Tr(L"Turn ") + std::to_wstring(currentTurn));
+	StartTurnBanner(static_cast<int>(currentTurn));
 	DrawCards(CARDS_DRAWN_PER_TURN);
 	activeTokens.clear();
 	pendingGoldTokenReward = 0;
@@ -228,6 +236,8 @@ void Demo::IBattleScene::OnAllEnemiesDefeated() {
 		return;
 	}
 	isBattleEnding = true;
+	StartResultBanner(Tr(L"VICTORY!"), 0xFFFFD84A, 1500.f);
+	Demo::ScreenFX::Victory();
 	constexpr float CARD_DROP_MESSAGE_SECONDS = 5.0f;
 	int finalGold = battleGoldReward;
 	if (initialEnemyCount > 1) {
@@ -314,6 +324,8 @@ void Demo::IBattleScene::DrawCards(size_t count, bool midTurn) {
 		this->queuedToDraw.push_back(card);
 		card->SetOwner(battlePlayer.get());
 		card->SetBattleScene(this);
+		// A card that was mid-lunge when an earlier battle ended must not stay invisible.
+		if (auto statement = dynamic_pointer_cast<IStatementCard>(card)) statement->SetFlightHidden(false);
 		auto draggable = dynamic_pointer_cast<IDraggable>(card);
 		if (draggable) {
 			draggable->SetOnDropMissedHandler([this](std::shared_ptr<IDraggable> droppedCard) {
@@ -380,7 +392,10 @@ void Demo::IBattleScene::MovePlayedPileToDiscardPileIfNeeded() {
 		enemyCards.erase(enemyCards.begin() + i);
 		--i;
 	}
+	float flyDelay = 0.f;
 	for (auto& card : playedPile) {
+		FlyCardToDiscard(card, false, flyDelay);
+		flyDelay += 30.f;
 		HidePileCard(card);
 		card->OnDiscard();
 		discardPile.push_back(card);
@@ -464,6 +479,7 @@ void Demo::IBattleScene::MoveNonPersistentCardsToDiscardPile() {
 		if (playedPile[i]->IsPersistent()) {
 			continue;
 		}
+		FlyCardToDiscard(playedPile[i], true, static_cast<float>(i) * 30.f);
 		HidePileCard(playedPile[i]);
 		discardPile.push_back(playedPile[i]);
 		playedPile.erase(playedPile.begin() + i);
@@ -495,6 +511,7 @@ void Demo::IBattleScene::FinishInitBlockExecution() {
 				playedPile.erase(playedIt);
 			}
 		}
+		FlyCardToDiscard(card, !card->IsPersistent(), 0.f);
 		HidePileCard(card);
 		// The block still lists this card in statementCards/children, and its Update - which
 		// would prune the entry - does not run again before end-of-turn cleanup (Execute returns
@@ -531,6 +548,7 @@ void Demo::IBattleScene::MoveInitBlockCardsToDiscardPile() {
 		if (handIt != cardHand.end()) {
 			cardHand.erase(handIt);
 		}
+		FlyCardToDiscard(card, false, 0.f);
 		HidePileCard(card);
 		if (card->IsDepleted()) {
 			nullifiedPile.push_back(card);
@@ -549,6 +567,7 @@ void Demo::IBattleScene::MoveHandCardsToDiscardPile() {
 			cardHand[i]->SetRetained(false);
 			continue;
 		}
+		FlyCardToDiscard(cardHand[i], false, static_cast<float>(i) * 30.f);
 		HidePileCard(cardHand[i]);
 		cardHand[i]->OnDiscard();
 		discardPile.push_back(cardHand[i]);
@@ -679,7 +698,8 @@ void Demo::IBattleScene::BeginNextTurn() {
 	++currentTurn;
 	MovePlayedPileToDiscardPileIfNeeded();
 	DrawCards(CARDS_DRAWN_PER_TURN + pendingBonusDraw);
-	popUpMessage->ShowMessage(Tr(L"Turn ") + std::to_wstring(currentTurn), 3.f);
+	popUpMessage->LogMessage(Tr(L"Turn ") + std::to_wstring(currentTurn));
+	StartTurnBanner(static_cast<int>(currentTurn));
 	pendingBonusDraw = 0;
 	energy = MAX_ENERGY + pendingBonusEnergy;
 	pendingBonusEnergy = 0;
@@ -1852,6 +1872,7 @@ void Demo::IBattleScene::QueueToEnemyAttack(unsigned long long deltaTime) {
 				}
 			}
 			// A card still in flight would otherwise miss the hand discard below and survive the turn.
+			this->cardFlightFX.FinishAll();
 			this->SettleCardAnimations();
 			this->MoveInitBlockCardsToDiscardPile();
 			this->MoveExecutedHandCardsToPlayedPile();
@@ -2068,6 +2089,7 @@ void Demo::IBattleScene::PlayerViewPileUpdate(unsigned long long deltaTime) {
 bool Demo::IBattleScene::EnemyAttackUpdate(unsigned long long deltaTime) {
 	if (isDefeatSequence) {
 		defeatElapsedMs += static_cast<float>(deltaTime);
+		if (bannerMs < 0.f) StartResultBanner(Tr(L"DEFEAT"), 0xFFFF4A3C, 1700.f);
 		if (defeatElapsedMs >= 1000.f) {
 			const float fadeDurationMs = 1000.f;
 			defeatFadeAlpha = (std::min)(1.0f, (defeatElapsedMs - 1000.f) / fadeDurationMs);
@@ -2708,6 +2730,83 @@ void Demo::IBattleScene::DrawProjectedDamage(unsigned long long deltaTime) {
 	fontSprite->End();
 }
 
+void Demo::IBattleScene::StartResultBanner(const std::wstring& text, sdlgf::Color color, float holdMs) {
+	bannerText = text;
+	bannerColor = color;
+	bannerHoldMs = holdMs;
+	bannerIsTurn = false;
+	bannerMs = 0.f;
+}
+
+void Demo::IBattleScene::StartTurnBanner(int turn) {
+	StartResultBanner(Tr(L"Turn ") + std::to_wstring(turn), 0xFF9AE6FF, 900.f);
+	bannerIsTurn = true;
+}
+
+void Demo::IBattleScene::DrawResultBanner(sdlgf::GraphicsDevice* gd, unsigned long long deltaTime) {
+	if (bannerMs < 0.f) return;
+	constexpr float BAND_OPEN_MS = 260.f, TEXT_DELAY_MS = 120.f, TEXT_POP_MS = 480.f, FADE_OUT_MS = 320.f;
+	constexpr float BAND_H = 84.f;
+	const float total = bannerHoldMs + FADE_OUT_MS;
+	if (bannerMs >= total) return;
+
+	const bool turn = bannerIsTurn;
+	const float pop = (bannerMs - TEXT_DELAY_MS) / TEXT_POP_MS;
+	const float leaving = bannerMs > bannerHoldMs ? (bannerMs - bannerHoldMs) / FADE_OUT_MS : 0.f;
+	// Result: the band opens vertically and everything fades out. Turn: the band slides in from the
+	// left and leaves to the right, the text pops in the middle and rides out with it.
+	const float open = turn ? 1.f : sdlgf::ease::OutCubic(bannerMs / BAND_OPEN_MS);
+	const float fadeOut = turn ? 1.f : 1.f - leaving;
+	const float scale = (turn ? 1.3f : 1.7f) * (1.f + (turn ? 0.8f : 1.4f) * (1.f - sdlgf::ease::OutBack(pop)));
+	const float textFade = sdlgf::ease::Clamp01(pop * 4.f) * fadeOut;
+
+	const float w = static_cast<float>(game->GetVirtualWidth());
+	const float cy = -static_cast<float>(game->GetVirtualHeight()) * (turn ? 0.26f : 0.18f);
+	const float bandH = (turn ? 56.f : BAND_H) * open;
+	const float slideIn = turn ? w * (1.f - sdlgf::ease::OutCubic(bannerMs / 240.f)) : 0.f;
+	const float slideOut = turn ? w * sdlgf::ease::InQuad(leaving) : 0.f;
+
+	gd->SetAlphaBlending(true);
+	gd->DrawRectangle(uiCamera, -w / 2.f - slideIn + slideOut, cy - bandH / 2.f, w, bandH, COLOR_ARGB(static_cast<int>(190.f * fadeOut), 0, 0, 0), true);
+	if (textFade > 0.f) {
+		const int a = static_cast<int>(255.f * textFade);
+		fontSprite->Begin();
+		fontSprite->SetScale(scale);
+		fontSprite->SetBold(true);
+		fontSprite->SetOutline(true, COLOR_ARGB(a, 0, 0, 0), 3.f);
+		fontSprite->SetColor((bannerColor & 0x00FFFFFF) | (static_cast<sdlgf::Color>(a) << 24));
+		fontSprite->SetText(std::wstring(bannerText));
+		const float tw = static_cast<float>(fontSprite->GetWidth()) * scale;
+		const float th = static_cast<float>(fontSprite->GetHeight()) * scale;
+		fontSprite->SetPosition(-tw / 2.f + slideOut, cy - th / 2.f);
+		fontSprite->Draw(this->uiCamera, deltaTime);
+		fontSprite->SetBold(false);
+		fontSprite->SetScale(1.f);
+		fontSprite->SetOutline(false);
+		fontSprite->End();
+	}
+	gd->SetAlphaBlending(false);
+}
+
+void Demo::IBattleScene::SyncHpAnim(float hp, unsigned long long deltaTime) {
+	if (hpLast < 0.f) {
+		hpDisplay.Snap(hp);
+		hpFlash.Snap(0.f);
+	}
+	else if (hp != hpLast) {
+		const float delta = std::fabs(hp - hpLast);
+		hpDisplay.Start(hp, (std::min)(900.f, 300.f + delta * 12.f), sdlgf::ease::OutCubic);
+		hpFlashHeal = hp > hpLast;
+		hpFlash.Snap(1.f);
+		hpFlash.Start(0.f, 550.f, sdlgf::ease::OutQuad);
+		if (!hpFlashHeal) hpShake.Trigger((std::min)(5.f, 2.f + delta * 0.25f), 320.f);
+	}
+	hpLast = hp;
+	hpDisplay.Update(deltaTime);
+	hpFlash.Update(deltaTime);
+	hpShake.Update(deltaTime);
+}
+
 void Demo::IBattleScene::DrawHealthAndDefenseBar(const float y, sdlgf::GraphicsDevice* gd, const float extraH, const float minContentW) {
 	// Same look as the overworld PlayerHUD panel, trimmed to an HP row. The panel keeps the old
 	// bar's bottom edge (y + 20) so the layout around it does not move. extraH / minContentW
@@ -2723,7 +2822,10 @@ void Demo::IBattleScene::DrawHealthAndDefenseBar(const float y, sdlgf::GraphicsD
 	constexpr sdlgf::Color CELL_BG = 0xFF141410, DIGIT_COLOR = 0xFFf0eeda, DIGIT_COLOR_LOW = 0xFFff5a3c;
 
 	const float hp = battlePlayer->GetHealth();
-	const std::wstring hpValue = std::to_wstring(static_cast<int>(hp));
+	if (hpLast < 0.f) SyncHpAnim(hp, 0); // drawn before the first Update
+	// The digits show the rolling value; the colour and the cell count follow the real HP.
+	const int shownHp = (std::max)(0, static_cast<int>(std::lround(hpDisplay.Value())));
+	const std::wstring hpValue = std::to_wstring(shownHp);
 	const int cellCount = static_cast<int>((std::max)({static_cast<size_t>(2), hpValue.size(),
 													   std::to_wstring(static_cast<int>(battlePlayer->GetMaxHealth())).size()}));
 	const float groupW = cellCount * CELL_W + (cellCount + 1) * CELL_BORDER;
@@ -2737,9 +2839,9 @@ void Demo::IBattleScene::DrawHealthAndDefenseBar(const float y, sdlgf::GraphicsD
 	const float contentH = ROW_H + extraH;
 	const float panelW = contentW + 2.f * (BORDER_T + PADDING);
 	const float panelH = contentH + 2.f * (BORDER_T + PADDING);
-	const float panelX = -panelW / 2.f;
-	const float panelY = y + 20.f - panelH;
-	const float x = panelX + panelW; // right edge, where the active item row starts (was the bar's)
+	const float panelX = -panelW / 2.f + hpShake.OffsetX();
+	const float panelY = y + 20.f - panelH + hpShake.OffsetY();
+	const float x = panelW / 2.f; // right edge, where the active item row starts (was the bar's)
 
 	gd->SetAlphaBlending(true);
 	gd->DrawRectangle(this->uiCamera, panelX, panelY, panelW, panelH, PANEL_OUTLINE, true);
@@ -2773,6 +2875,14 @@ void Demo::IBattleScene::DrawHealthAndDefenseBar(const float y, sdlgf::GraphicsD
 	gd->DrawRectangle(this->uiCamera, groupX, rowY, groupW, ROW_H, PANEL_FRAME, true);
 	for (int i = 0; i < cellCount; ++i) {
 		gd->DrawRectangle(this->uiCamera, groupX + CELL_BORDER + i * (CELL_W + CELL_BORDER), rowY + CELL_BORDER, CELL_W, CELL_H, CELL_BG, true);
+	}
+	// Colour wash over the cells for a moment after HP changes (red = damage, green = heal)
+	if (hpFlash.Value() > 0.01f) {
+		const int a = static_cast<int>(150.f * hpFlash.Value());
+		const sdlgf::Color wash = hpFlashHeal ? COLOR_ARGB(a, 70, 220, 90) : COLOR_ARGB(a, 235, 50, 40);
+		for (int i = 0; i < cellCount; ++i) {
+			gd->DrawRectangle(this->uiCamera, groupX + CELL_BORDER + i * (CELL_W + CELL_BORDER), rowY + CELL_BORDER, CELL_W, CELL_H, wash, true);
+		}
 	}
 
 	fontSprite->Begin();
@@ -3483,6 +3593,13 @@ void Demo::IBattleScene::Update(unsigned long long deltaTime) {
 		popUpMessage->Update(deltaTime);
 	}
 
+	if (battlePlayer) SyncHpAnim(battlePlayer->GetHealth(), deltaTime);
+	if (bannerMs >= 0.f) bannerMs += static_cast<float>(deltaTime);
+	UpdateEnergyFlyers(deltaTime);
+	cardImpactFX.Update(deltaTime);
+	cardFlightFX.Update(deltaTime);
+	cardScreenFX.Update(deltaTime);
+
 	PopupManager::GetInstance()->SetUICamera(&this->uiCamera);
 	PopupManager::GetInstance()->Update(deltaTime, &this->uiCamera);
 
@@ -3874,9 +3991,12 @@ void Demo::IBattleScene::DrawWorld(unsigned long long deltaTime) {
 			enemy->DrawSpeech(gd, &camera, deltaTime);
 		}
 
+		cardImpactFX.Draw(gd, camera);
+
 		for (auto& card : queuedToDraw) {
 			dynamic_pointer_cast<IDraggable>(card)->Draw(deltaTime);
 		}
+		cardFlightFX.Draw(gd, camera, deltaTime);
 
 		popUpMessage->Draw(deltaTime);
 		DamageTextManager::GetInstance()->Draw(this->camera, deltaTime);
@@ -3968,7 +4088,13 @@ void Demo::IBattleScene::DrawUI(unsigned long long deltaTime) {
 			else
 				energyTokenUI->SetSrcRect({72, 2, 90, 31});
 
-			energyTokenUI->SetPosition(startX, drawY);
+			// The icon pops when a collected token lands on it.
+			const float punch = 1.f + 0.4f * energyPunch.Value();
+			constexpr float iconW = 18.f, iconH = 29.f; // the HUD icon's source rects are all about this size
+			energyHudX = startX;
+			energyHudY = drawY;
+			energyTokenUI->SetScale(1.5f * punch, 1.5f * punch);
+			energyTokenUI->SetPosition(startX - iconW * 1.5f * (punch - 1.f) / 2.f, drawY - iconH * 1.5f * (punch - 1.f) / 2.f);
 
 			// disable
 			if (isFlawlessCompleted) {
@@ -3982,6 +4108,7 @@ void Demo::IBattleScene::DrawUI(unsigned long long deltaTime) {
 			energyTokenUI->Begin();
 			energyTokenUI->Draw(this->uiCamera, deltaTime);
 			energyTokenUI->End();
+			energyTokenUI->SetScale(1.5f, 1.5f);
 
 			fontSprite->Begin();
 			fontSprite->SetOutline(true, 0xFF000000, 2.f);
@@ -3993,6 +4120,8 @@ void Demo::IBattleScene::DrawUI(unsigned long long deltaTime) {
 			fontSprite->SetColor(0xFFFFFFFF);
 			fontSprite->SetOutline(false);
 		}
+
+		DrawEnergyFlyers(deltaTime);
 
 		// tooltip
 		if (state == State::PlayerStandBy || state == State::PlayerAttack) {
@@ -4073,6 +4202,8 @@ void Demo::IBattleScene::DrawUI(unsigned long long deltaTime) {
 			gd->DrawRectangle(uiCamera, -w / 2.f, -h / 2.f, w, h, COLOR_ARGB(alpha, 0, 0, 0), true);
 			gd->SetAlphaBlending(false);
 		}
+		cardScreenFX.Draw(gd, uiCamera);
+		DrawResultBanner(gd, deltaTime);
 		DrawAttackCountdown(deltaTime);
 
 		drawBuffer->Update(deltaTime);
@@ -4095,7 +4226,51 @@ void Demo::IBattleScene::SpawnRandomToken(float x, float y) {
 	activeTokens.push_back(token);
 }
 
-void Demo::IBattleScene::AddEnergyPieceToken() {
+void Demo::IBattleScene::UpdateEnergyFlyers(unsigned long long deltaTime) {
+	energyPunch.Update(deltaTime);
+	for (auto it = energyFlyers.begin(); it != energyFlyers.end();) {
+		it->ms += static_cast<float>(deltaTime);
+		if (it->ms >= ENERGY_FLY_MS) {
+			energyPunch.Snap(1.f);
+			energyPunch.Start(0.f, 520.f, sdlgf::ease::OutElastic);
+			it = energyFlyers.erase(it);
+		}
+		else ++it;
+	}
+}
+
+void Demo::IBattleScene::DrawEnergyFlyers(unsigned long long deltaTime) {
+	if (energyFlyers.empty() || !uiSheetTex) return;
+	if (!energyFlySprite) {
+		energyFlySprite = std::make_shared<sdlgf::StaticSprite>(uiSheetTex);
+		energyFlySprite->SetSrcRect({ 96, 0, 112, 16 });
+		energyFlySprite->SetOrigin(8.f, 8.f);
+	}
+	const float tx = energyHudX + 14.f, ty = energyHudY + 22.f; // centre of the HUD icon
+	auto gd = game->GetGraphicsDevice();
+	gd->SetAlphaBlending(true);
+	for (const auto& f : energyFlyers) {
+		// A short trail: the same sprite a few steps back along its own path, fainter each time.
+		for (int k = 3; k >= 0; --k) {
+			const float t = (f.ms - k * 28.f) / ENERGY_FLY_MS;
+			if (t < 0.f) continue;
+			const float e = sdlgf::ease::InOutCubic(t);
+			const float px = f.x0 + (tx - f.x0) * e;
+			const float py = f.y0 + (ty - f.y0) * e - std::sin(3.14159265f * sdlgf::ease::Clamp01(t)) * 50.f;
+			const float s = 1.5f - 0.5f * e;
+			energyFlySprite->Begin();
+			energyFlySprite->SetScale(s, s);
+			energyFlySprite->SetPosition(px, py);
+			energyFlySprite->SetColor(COLOR_ARGB(k == 0 ? 255 : 150 - k * 40, 255, 255, 255));
+			energyFlySprite->Draw(this->uiCamera, deltaTime);
+			energyFlySprite->End();
+		}
+	}
+	gd->SetAlphaBlending(false);
+}
+
+void Demo::IBattleScene::AddEnergyPieceToken(float fromX, float fromY) {
+	if (fromX != 0.f || fromY != 0.f) energyFlyers.push_back({ fromX, fromY, 0.f });
 	currentEnergyPieces++;
 	if (currentEnergyPieces >= 2) {
 		QueueBonusEnergy(1);
@@ -4202,6 +4377,92 @@ void Demo::IBattleScene::PlayerUseGearTargetingUpdate(unsigned long long deltaTi
 		enemies[i]->Update(deltaTime);
 	}
 	FlushPendingEnemies();
+}
+
+namespace {
+	Demo::CardFlightFX::Flight MakeCardFlight(const Demo::ICard& card) {
+		Demo::CardFlightFX::Flight f;
+		f.face = card.GetCardTemplate();
+		f.name = card.GetDisplayName();
+		f.inputs = Demo::CardInputSignature(card.GetInputSlotCount(), card.GetFilledInputCount());
+		f.cost = card.GetCost();
+		f.x = card.GetWorldX();
+		f.y = card.GetWorldY();
+		return f;
+	}
+}
+
+void Demo::IBattleScene::PlayCardScreenFX(CardTemplate face) {
+	// The virtual play area, not the camera's window size: the window has letterbox bars around it.
+	cardScreenFX.Play(face, static_cast<float>(game->GetVirtualWidth()), static_cast<float>(game->GetVirtualHeight()));
+}
+
+void Demo::IBattleScene::StartCardLunge(std::weak_ptr<IStatementCard> weakCard,
+	const std::vector<std::pair<float, float>>& targets,
+	std::function<void(size_t)> onReachTarget, std::function<void()> onHome) {
+	auto card = weakCard.lock();
+	if (!card || targets.empty()) return;
+	auto f = MakeCardFlight(*card);
+	// Pre-render the face so the ghost can turn to point along its strike.
+	CardFlightFX::RenderFace(game->GetGraphicsDevice(), f);
+	const float homeX = f.x, homeY = f.y;
+	const float w = f.texture ? f.width : static_cast<float>(card->GetWidth());
+	const float h = f.texture ? f.height : static_cast<float>(IStatementCard::FACE_HEIGHT);
+	const float halfW = w / 2.f, halfH = h / 2.f;
+
+	// Per target: a fast pull back, then a hard accelerating strike that carries a little past
+	// the enemy and punches up in scale, then settles onto it. Kept within +-90 degrees so the
+	// text never ends up upside down: aiming left makes the card's left end lead.
+	constexpr float PI = 3.14159265f;
+	constexpr float WINDUP_MS = 105.f, STRIKE_MS = 115.f, SETTLE_MS = 75.f, RETURN_MS = 260.f;
+	constexpr float WINDUP_PX = 26.f, OVERSHOOT_PX = 10.f, STRIKE_SCALE = 1.14f;
+	auto strikeAngle = [](float dx, float dy) {
+		float angle = std::atan2(dy, dx);
+		if (dx < 0.f) angle += angle > 0.f ? -PI : PI;
+		return angle;
+	};
+
+	float curX = homeX + halfW, curY = homeY + halfH; // the ghost's centre
+	for (size_t i = 0; i < targets.size(); ++i) {
+		const float tx = targets[i].first, ty = targets[i].second;
+		float dx = tx - curX, dy = ty - curY;
+		const float len = (std::max)(1.f, std::sqrt(dx * dx + dy * dy));
+		dx /= len; dy /= len;
+		const float angle = strikeAngle(dx, dy);
+		// Wind up: away from the target.
+		f.segments.push_back({ curX - dx * WINDUP_PX - halfW, curY - dy * WINDUP_PX - halfH,
+			WINDUP_MS, sdlgf::ease::OutQuad, 1.f, nullptr, angle, 1.f });
+		// Strike: accelerate through, slightly past the enemy. This is the hit.
+		f.segments.push_back({ tx + dx * OVERSHOOT_PX - halfW, ty + dy * OVERSHOOT_PX - halfH,
+			STRIKE_MS, sdlgf::ease::InQuad, 1.f,
+			[onReachTarget, i]() { if (onReachTarget) onReachTarget(i); }, angle, STRIKE_SCALE });
+		// Settle back onto the enemy, the swell done.
+		f.segments.push_back({ tx - halfW, ty - halfH, SETTLE_MS, sdlgf::ease::OutCubic, 1.f, nullptr, angle, 1.f });
+		curX = tx; curY = ty;
+	}
+	f.segments.push_back({ homeX, homeY, RETURN_MS, sdlgf::ease::OutCubic, 1.f, std::move(onHome), 0.f, 1.f });
+	card->SetFlightHidden(true);
+	cardFlightFX.Add(std::move(f));
+}
+
+void Demo::IBattleScene::FlyCardToDiscard(const std::shared_ptr<ICard>& card, bool fade, float delayMs) {
+	auto draggable = std::dynamic_pointer_cast<IDraggable>(card);
+	if (!card || !draggable || draggable->IsHidden() || !discardPileButton) return;
+	auto f = MakeCardFlight(*card);
+	f.delayMs = delayMs;
+	const float w = static_cast<float>(draggable->GetWidth());
+	const float toX = discardPileButton->GetWorldX() + discardPileButton->GetWidth() / 2.f - w / 2.f;
+	const float toY = discardPileButton->GetWorldY() + discardPileButton->GetHeight() / 2.f - IStatementCard::FACE_HEIGHT / 2.f;
+	if (fade) {
+		// Non-persistent: dissolves as it drifts to the pile.
+		f.segments.push_back({ toX, toY, 520.f, sdlgf::ease::InOutCubic, 0.f, nullptr });
+	}
+	else {
+		// Everything else: flies there at full strength, then is swallowed.
+		f.segments.push_back({ toX, toY, 380.f, sdlgf::ease::InOutCubic, 1.f, nullptr });
+		f.segments.push_back({ toX, toY, 110.f, sdlgf::ease::Linear, 0.f, nullptr });
+	}
+	cardFlightFX.Add(std::move(f));
 }
 
 void Demo::IBattleScene::UpdateCardAnimations(unsigned long long deltaTime) {

@@ -25,6 +25,11 @@ namespace Demo {
         std::vector<ChestReward> rewards;
 		std::shared_ptr<sdlgf::Texture> openedTexture;
 		std::shared_ptr<sdlgf::AnimatedSprite> openedSprite;
+		// Opening flourish: the chest hops and squashes, then a burst of gold sparks flies out.
+		float openAnimMs = -1.f; // < 0 = not playing
+		std::shared_ptr<sdlgf::Texture> sparkTexture;
+		std::unique_ptr<sdlgf::ParticleSystem> sparks;
+		void StartOpenAnim();
 		void MapCharacterVoices(std::unordered_map<std::wstring, std::string>& voiceMap) override {
 			voiceMap[L"Treasure Chest"] = "bleep20";
 		}

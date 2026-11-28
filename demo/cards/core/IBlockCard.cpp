@@ -74,6 +74,7 @@ bool Demo::IBlockCard::OnDrop(std::shared_ptr<IDraggable> other)
 		index = (std::min)({ index, statementCards.size(), children.size() });
 		statementCards.insert(statementCards.begin() + index, statementCard);
 		children.insert(children.begin() + index, statementCard);
+		statementCard->TriggerPlacedPing();
 		return true;
 	}
 	return false;
@@ -224,6 +225,19 @@ void Demo::IBlockCard::ExecuteIteratively(unsigned long long deltaTime)
 		currentExecutingCard.reset();
 		return;
 	}
+	// A card whose face is still flying at its target is polled every frame, not on the slow
+	// execution tick: it hands back its step's result the moment the effects have landed.
+	if (auto pending = currentExecutingCard.lock(); pending && pending->HasPendingStep()) {
+		if (pending->Execute()) {
+			pending->ConsumeUse();
+			++executeIndex;
+			timeSinceLastExecution = 0;
+		}
+		else if (!pending->HasPendingStep()) {
+			timeSinceLastExecution = 0; // multi-step card: the next step waits for the normal tick
+		}
+		return;
+	}
 	timeSinceLastExecution += deltaTime / 1000.f;
 	if (timeSinceLastExecution <= timePerExecution) {
 		return;
@@ -282,6 +296,7 @@ bool Demo::IBlockCard::InsertStatementCardAt(std::shared_ptr<IStatementCard> car
 	card->SetParent(shared_from_this());
 	statementCards.insert(statementCards.begin() + index, card);
 	children.insert(children.begin() + index, card);
+	card->TriggerPlacedPing();
 	// IContainer::Update repositions all children by vector order every frame, so no explicit reposition needed here.
 	return true;
 }

@@ -137,7 +137,8 @@ void Demo::IStatementCard::DrawCardFace(unsigned long long deltaTime)
 	// Plain faces are queued and drawn in one batch by DraggableManager. Cards with something drawn
 	// over (or under) the face right here - the lock / retained overlay, the status cover - keep
 	// drawing immediately so their layering stays exactly as before.
-	if (CardFrame::IsCollecting() && !IsLocked() && !IsRetained() && GetStatusCoverWidth() == 0) {
+	const bool highlighted = glow.Value() > 0.01f || pingActive;
+	if (CardFrame::IsCollecting() && !IsLocked() && !IsRetained() && GetStatusCoverWidth() == 0 && !highlighted) {
 		frame->Queue(*camera, GetWorldX(), GetWorldY(), GetCardTemplate(), GetDisplayName(),
 			CardInputSignature(GetInputSlotCount(), GetFilledInputCount()), GetCost(),
 			2.f, 0xFFFFFFFF, isCropped ? &scissorRect : nullptr);
@@ -156,10 +157,16 @@ void Demo::IStatementCard::DrawCardFace(unsigned long long deltaTime)
 }
 
 void Demo::IStatementCard::Draw(unsigned long long deltaTime) {
+	// A ghost of the card is flying (see CardFlightFX); the card itself waits where it was.
+	if (flightHidden) {
+		IDraggable::Draw(deltaTime);
+		return;
+	}
 	DrawStatusCover(deltaTime);
 	DrawCardFace(deltaTime);
 
 	IDraggable::Draw(deltaTime);
+	DrawHighlights(deltaTime);
 
 	if (this->IsLocked()) {
 		auto thisX = trigger->GetWorldX() - trigger->GetOriginX();

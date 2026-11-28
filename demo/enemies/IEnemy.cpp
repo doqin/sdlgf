@@ -228,18 +228,58 @@ void Demo::IEnemy::Draw(sdlgf::GraphicsDevice* graphicsDevice, sdlgf::Camera* ca
 		cardSpawnTrigger->Draw(graphicsDevice, *camera);
 	}
 
-	const auto currentHealth = static_cast<int>(std::round(health));
-	const auto totalHealth = static_cast<int>(std::round(maxHealth));
-	auto healthText = std::to_wstring(health) + L"/" + std::to_wstring(maxHealth);
+	if (!hpShownInit) {
+		hpShown = static_cast<float>(health);
+		hpLastSeen = health;
+		hpShownInit = true;
+	}
+	if (health != hpLastSeen) {
+		hpFlashHeal = health > hpLastSeen;
+		hpFlashMs = 0.f;
+		hpShake.Trigger(hpFlashHeal ? 3.f : 7.f, 220.f);
+		hpLastSeen = health;
+	}
+	hpShown = sdlgf::ExpApproach(hpShown, static_cast<float>(health), 80.f, static_cast<float>(deltaTime));
+	if (std::fabs(hpShown - static_cast<float>(health)) < 0.6f) hpShown = static_cast<float>(health);
+	const int shownHealth = static_cast<int>(std::round(hpShown));
+
+	// Flash: the text snaps to the change's colour, then washes back to white.
+	sdlgf::Color healthColor = 0xFFFFFFFF;
+	float popScale = 1.f;
+	if (hpFlashMs >= 0.f) {
+		constexpr float FLASH_MS = 340.f;
+		hpFlashMs += static_cast<float>(deltaTime);
+		const float t = hpFlashMs / FLASH_MS;
+		if (t >= 1.f) {
+			hpFlashMs = -1.f;
+		}
+		else {
+			const float k = 1.f - sdlgf::ease::OutQuad(t);
+			const int tr = hpFlashHeal ? 110 : 255;
+			const int tg = hpFlashHeal ? 255 : 92;
+			const int tb = hpFlashHeal ? 128 : 92;
+			healthColor = COLOR_ARGB(255,
+				static_cast<int>(255 + (tr - 255) * k),
+				static_cast<int>(255 + (tg - 255) * k),
+				static_cast<int>(255 + (tb - 255) * k));
+			popScale = 1.f + 0.28f * k * k;
+		}
+	}
+	hpShake.Update(deltaTime);
+	const float shakeX = hpShake.IsActive() ? hpShake.OffsetX() : 0.f;
+
+	auto healthText = std::to_wstring(shownHealth) + L"/" + std::to_wstring(maxHealth);
 
 	fontSprite->Begin();
 	fontSprite->SetOutline(true, 0xFF000000, 2.f);
-	fontSprite->SetColor(0xFFFFFFFF);
-	fontSprite->SetPosition(GetWorldX(), GetWorldY() - 105.f);
+	fontSprite->SetColor(healthColor);
+	fontSprite->SetScale(popScale, popScale);
+	fontSprite->SetPosition(GetWorldX() + shakeX, GetWorldY() - 105.f);
 	fontSprite->SetText(std::move(healthText));
 	if (!isDying) {
 		fontSprite->Draw(*camera, deltaTime);
 	}
+	fontSprite->SetScale(1.f, 1.f);
 
 	for (auto it = hitImpactSprites.begin(); it != hitImpactSprites.end(); ) {
 		auto& sprite = *it;

@@ -78,6 +78,23 @@ namespace {
 	constexpr RECT ROW_HOVER_SRC = { 0, 0, 32, 32 };         // basic_blackwhite, tinted
 	constexpr RECT DESC_SRC = { 0, 0, 32, 32 };              // basic_blackwhite, tinted
 
+	// --- Screen motion ----------------------------------------------------------
+	// Opening: the list is dealt out, one row after another, rising into place.
+	constexpr float OPEN_MS = 300.0f;
+	constexpr float OPEN_STAGGER_MS = 34.0f;
+	constexpr float OPEN_RISE = 16.0f;
+	// Page turn / mode switch: the rows slide in from the direction of the turn.
+	constexpr float LIST_SLIDE_MS = 250.0f;
+	constexpr float LIST_STAGGER_MS = 24.0f;
+	constexpr float LIST_SLIDE_PX = 38.0f;
+	// Purchase glow over the row that was bought.
+	constexpr float ROW_FLASH_MS = 460.0f;
+	// A coin thrown from the row into the pouch, and the pouch's own pop.
+	constexpr float COIN_MS = 470.0f;
+	constexpr float GOLD_POP_MS = 340.0f;
+	constexpr float MESSAGE_POP_MS = 170.0f;
+	constexpr float HOVER_LIFT = 2.5f;
+
 	constexpr sdlgf::Color TINT_PANEL_FILL = 0xFF232331;
 	constexpr sdlgf::Color TINT_ROW_HOVER = 0xFF4E6FA8;
 	constexpr sdlgf::Color TINT_DESC = 0xFF15151F;
@@ -161,6 +178,44 @@ Demo::IShopScene::IShopScene(Game* game, Player* player, int sw, int sh, std::st
 {
 }
 
+float Demo::IShopScene::RowSlide(int slot) const
+{
+	if (listSlideMs >= 1e5f) return 0.0f;
+	const float local = (listSlideMs - static_cast<float>(slot) * LIST_STAGGER_MS) / LIST_SLIDE_MS;
+	return LIST_SLIDE_PX * listSlideDir * (1.0f - sdlgf::ease::OutCubic(local));
+}
+
+float Demo::IShopScene::RowLift(int slot) const
+{
+	const float local = (openMs - static_cast<float>(slot) * OPEN_STAGGER_MS) / OPEN_MS;
+	return OPEN_RISE * (1.0f - sdlgf::ease::OutCubic(local));
+}
+
+float Demo::IShopScene::RowFlash(int index) const
+{
+	if (index < 0 || index >= static_cast<int>(rowFlashMs.size())) return 0.0f;
+	const float ms = rowFlashMs[index];
+	if (ms < 0.0f) return 0.0f;
+	const float t = sdlgf::ease::Clamp01(ms / ROW_FLASH_MS);
+	return (1.0f - t) * (1.0f - t);
+}
+
+void Demo::IShopScene::StartListSlide(float dir)
+{
+	listSlideMs = 0.0f;
+	listSlideDir = dir;
+}
+
+void Demo::IShopScene::SpawnCoinFromRow(int index)
+{
+	const float sw = static_cast<float>(game->GetVirtualWidth());
+	const float sh = static_cast<float>(game->GetVirtualHeight());
+	const ShopLayout l = ComputeLayout(sw, sh);
+	const int slot = index - currentPage * rowsPerPage;
+	const float rowY = l.listTop + static_cast<float>(slot) * (ROW_H + ROW_GAP);
+	coinFlights.push_back({ l.rowX + l.rowW - 60.0f, rowY + ROW_H * 0.5f, 0.0f });
+}
+
 void Demo::IShopScene::Init()
 {
 	transformManager = std::make_shared<sdlgf::TransformManager>();
@@ -180,6 +235,9 @@ void Demo::IShopScene::Init()
 	LoadItems();
 
 	BuildUI();
+
+	openMs = 0.0f;
+	StartListSlide(1.0f);
 
 	transformManager->RebuildHierarchy();
 }
@@ -287,12 +345,14 @@ void Demo::IShopScene::BuildUI()
 		if (currentPage > 0) {
 			currentPage--;
 			RefreshPage();
+			StartListSlide(-1.0f);
 		}
 		});
 	btnNextPage = makePageButton(L">", [this](sdlgf::ITrigger*) {
 		if (currentPage < maxPage) {
 			currentPage++;
 			RefreshPage();
+			StartListSlide(1.0f);
 		}
 		});
 
@@ -304,6 +364,8 @@ void Demo::IShopScene::RebuildRows()
 	// Drop the previous page of row buttons. They are owned only here and through the transform
 	// hierarchy, which RefreshPage() rebuilds below - same pattern as InventoryMenu's item grid.
 	buyButtons.clear();
+	// A different list is being shown, so no row keeps the last list's purchase glow.
+	rowFlashMs.assign(ActiveItems().size(), -1.0f);
 
 	const auto& items = ActiveItems();
 	for (size_t i = 0; i < items.size(); ++i) {
@@ -337,6 +399,7 @@ void Demo::IShopScene::SetMode(ShopMode mode)
 	// Same reason as the sale path: this runs inside the toggle button's callback, so the row
 	// rebuild has to wait until Update().
 	pendingRowsRebuild = true;
+	StartListSlide(1.0f);
 }
 
 void Demo::IShopScene::HandleRow(int index)
@@ -357,6 +420,10 @@ void Demo::IShopScene::HandleRow(int index)
 			if (item.purchaseLimit > 0) ShopPurchaseGlobalData::GetInstance()->AddPurchase(item.limitKey);
 			sdlgf::AudioManager::GetInstance()->Play("shop_buy", false, 0.8f);
 			ShowMessage(Tr(L"Bought ") + item.name + Tr(L"!"));
+			// Wash the bought row in gold and throw a coin at the pouch, so the cost lands
+			// somewhere visible instead of only in the header number.
+			if (index < static_cast<int>(rowFlashMs.size())) rowFlashMs[index] = 0.0f;
+			SpawnCoinFromRow(index);
 		}
 		else {
 			sdlgf::AudioManager::GetInstance()->Play("error", false, 0.3f);
@@ -370,6 +437,7 @@ void Demo::IShopScene::HandleRow(int index)
 	player->AddGold(item.cost);
 	sdlgf::AudioManager::GetInstance()->Play("shop_buy", false, 0.8f);
 	ShowMessage(Tr(L"Sold ") + item.name + Tr(L" for ") + std::to_wstring(item.cost) + Tr(L"G"));
+	SpawnCoinFromRow(index);
 
 	// The inventory just changed, but we are inside a row button's own callback right now -
 	// tearing its list down here would invalidate the button mid-click. Defer to Update().
@@ -383,6 +451,10 @@ void Demo::IShopScene::RefreshPage()
 	const ShopLayout l = ComputeLayout(sw, sh);
 
 	const auto& items = ActiveItems();
+	// Per-row animation state follows the list. resize() keeps the entries that survive, so a
+	// purchase glow is not lost when affordability re-runs.
+	rowFlashMs.resize(items.size(), -1.0f);
+	rowHoverT.resize(items.size(), 0.0f);
 	rowsPerPage = ComputeRowsPerPage(l);
 	maxPage = items.empty() ? 0 : static_cast<int>((items.size() - 1) / rowsPerPage);
 	currentPage = std::clamp(currentPage, 0, maxPage);
@@ -602,6 +674,7 @@ void Demo::IShopScene::DrawCardCover(const ShopItem& item, float faceX, float fa
 }
 
 void Demo::IShopScene::ShowMessage(std::wstring msg) {
+	messagePopMs = 0.0f;
 	statusMessage = std::move(msg);
 	messageTimer = 2.0f;
 }
@@ -634,6 +707,40 @@ void Demo::IShopScene::Update(unsigned long long deltaTime)
 		shouldLeave = true;
 	}
 	uiCamera.Update();
+
+	// --- Screen motion -------------------------------------------------------
+	const float dt = static_cast<float>(deltaTime);
+	openMs += dt;
+	if (listSlideMs < 1e5f) listSlideMs += dt;
+	if (goldPopMs < 1e5f) goldPopMs += dt;
+	if (messagePopMs < 1e5f) messagePopMs += dt;
+	for (float& flash : rowFlashMs) {
+		if (flash < 0.0f) continue;
+		flash += dt;
+		if (flash >= ROW_FLASH_MS) flash = -1.0f;
+	}
+	bool coinsLanded = false;
+	for (auto it = coinFlights.begin(); it != coinFlights.end(); ) {
+		it->ms += dt;
+		if (it->ms >= COIN_MS) { it = coinFlights.erase(it); coinsLanded = true; }
+		else ++it;
+	}
+	if (coinsLanded) goldPopMs = 0.0f;
+
+	// The gold readout rolls to its new total instead of snapping, so the cost of a purchase
+	// is visible as a count-down.
+	const int goldNow = player->GetGold();
+	if (!goldInit) {
+		goldShown.Snap(static_cast<float>(goldNow));
+		goldLastSeen = goldNow;
+		goldInit = true;
+	}
+	if (goldNow != goldLastSeen) {
+		goldShown.Start(static_cast<float>(goldNow), 340.0f, sdlgf::ease::OutCubic);
+		goldLastSeen = goldNow;
+		goldPopMs = 0.0f;
+	}
+	goldShown.Update(deltaTime);
 
 	if (messageTimer > 0) {
 		messageTimer -= deltaTime / 1000.0f;
@@ -733,6 +840,20 @@ void Demo::IShopScene::DrawUI(unsigned long long deltaTime)
 		}
 	}
 
+	// --- Row motion for this frame -------------------------------------------
+	// The open cascade, the page slide and the hover lift all fold into one per-row offset,
+	// so every piece of a row (chrome, icon, face, text) moves as a unit.
+	rowHoverT.resize(items.size(), 0.0f);
+	for (size_t i = 0; i < rowHoverT.size(); ++i) {
+		const float target = (static_cast<int>(i) == hoveredIndex) ? 1.0f : 0.0f;
+		rowHoverT[i] = sdlgf::ExpApproach(rowHoverT[i], target, 60.0f, static_cast<float>(deltaTime));
+	}
+	auto rowDx = [&](int i) { return RowSlide(i - startIndex); };
+	auto rowDy = [&](int i) {
+		const float hover = (i >= 0 && i < static_cast<int>(rowHoverT.size())) ? rowHoverT[i] : 0.0f;
+		return RowLift(i - startIndex) - HOVER_LIFT * hover;
+	};
+
 	if (gd->BeginDraw()) {
 		gd->SetAlphaBlending(true);
 
@@ -754,16 +875,28 @@ void Demo::IShopScene::DrawUI(unsigned long long deltaTime)
 		rowSprite->Begin();
 		for (int i = startIndex; i < endIndex; ++i) {
 			if (i == hoveredIndex) continue;
-			rowSprite->SetPosition(l.rowX, l.listTop + (i - startIndex) * (ROW_H + ROW_GAP));
+			rowSprite->SetPosition(l.rowX + rowDx(i), l.listTop + (i - startIndex) * (ROW_H + ROW_GAP) + rowDy(i));
 			rowSprite->Draw(uiCamera, deltaTime);
 		}
 		rowSprite->End();
 
 		if (hoveredIndex >= 0) {
 			rowHoverSprite->Begin();
-			rowHoverSprite->SetPosition(l.rowX, l.listTop + (hoveredIndex - startIndex) * (ROW_H + ROW_GAP));
+			rowHoverSprite->SetPosition(l.rowX + rowDx(hoveredIndex), l.listTop + (hoveredIndex - startIndex) * (ROW_H + ROW_GAP) + rowDy(hoveredIndex));
 			rowHoverSprite->Draw(uiCamera, deltaTime);
 			rowHoverSprite->End();
+		}
+
+		// A bought row washes gold, fading out over ROW_FLASH_MS.
+		for (int i = startIndex; i < endIndex; ++i) {
+			const float flash = RowFlash(i);
+			if (flash <= 0.0f) continue;
+			gd->SetAlphaBlending(true);
+			gd->DrawRectangle(uiCamera,
+				l.rowX + rowDx(i), l.listTop + (i - startIndex) * (ROW_H + ROW_GAP) + rowDy(i),
+				l.rowW, ROW_H,
+				COLOR_ARGB(static_cast<int>(110.0f * flash), 255, 215, 0), true);
+			gd->SetAlphaBlending(false);
 		}
 
 		// --- Description box -----------------------------------------------------
@@ -783,8 +916,8 @@ void Demo::IShopScene::DrawUI(unsigned long long deltaTime)
 			const float rowY = l.listTop + (i - startIndex) * (ROW_H + ROW_GAP);
 			itemIconSprite->SetSrcRect(item.iconRect);
 			itemIconSprite->SetPosition(
-				l.rowX + ROW_INNER_PAD,
-				rowY + (ROW_H - iconH * ICON_SCALE) / 2.0f);
+				l.rowX + ROW_INNER_PAD + rowDx(i),
+				rowY + (ROW_H - iconH * ICON_SCALE) / 2.0f + rowDy(i));
 			itemIconSprite->Draw(uiCamera, deltaTime);
 		}
 		itemIconSprite->End();
@@ -796,12 +929,12 @@ void Demo::IShopScene::DrawUI(unsigned long long deltaTime)
 			const float faceH = static_cast<float>(CardFrame::SHEET_HEIGHT);
 
 			const float rowY = l.listTop + (i - startIndex) * (ROW_H + ROW_GAP);
-			const float faceX = l.rowX + ROW_INNER_PAD;
+			const float faceX = l.rowX + ROW_INNER_PAD + rowDx(i);
 			// With a count line under it, the face moves up so face + count stay centred in the row.
 			sdlgf::Color countColor;
 			const bool hasCount = !GetCountLabel(item, countColor).empty();
 			const float blockH = faceH * CARD_FACE_SCALE + (hasCount ? COUNT_H : 0.0f);
-			const float faceY = rowY + (ROW_H - blockH) / 2.0f;
+			const float faceY = rowY + (ROW_H - blockH) / 2.0f + rowDy(i);
 			// Unaffordable cards get the same grey wash as their buy button.
 			const bool affordable = sellMode || (player->GetGold() >= item.cost && !IsSoldOut(item));
 			// The cover goes down first: it is pulled back over the face's right edge, and the face drawn
@@ -812,16 +945,40 @@ void Demo::IShopScene::DrawUI(unsigned long long deltaTime)
 		}
 
 		// --- Gold pouch icon in the header --------------------------------------
-		myFontSprite->SetScale(GOLD_SCALE, GOLD_SCALE);
-		myFontSprite->SetText(std::to_wstring(player->GetGold()) + L"G");
+		// The readout shows the rolled value, and swells for a beat whenever gold moves.
+		const int goldRolling = static_cast<int>(std::lround(goldShown.Value()));
+		float goldPopScale = 1.0f;
+		if (goldPopMs < GOLD_POP_MS) {
+			const float t = sdlgf::ease::OutCubic(goldPopMs / GOLD_POP_MS);
+			goldPopScale = 1.0f + 0.30f * (1.0f - t);
+		}
+		myFontSprite->SetScale(GOLD_SCALE * goldPopScale, GOLD_SCALE * goldPopScale);
+		myFontSprite->SetText(std::to_wstring(goldRolling) + L"G");
 		const float goldW = static_cast<float>(myFontSprite->GetWidth()) * GOLD_SCALE;
 		const float goldH = static_cast<float>(myFontSprite->GetHeight()) * GOLD_SCALE;
 		const float goldX = l.panelX + l.panelW - PANEL_PAD - goldW;
+		myFontSprite->SetScale(GOLD_SCALE, GOLD_SCALE);
 
 		goldIconSprite->Begin();
 		goldIconSprite->SetPosition(goldX - 40.0f, l.panelY + (HEADER_H - 32.0f) / 2.0f);
 		goldIconSprite->Draw(uiCamera, deltaTime);
 		goldIconSprite->End();
+		goldPouchX = goldX - 24.0f;
+		goldPouchY = l.panelY + HEADER_H * 0.5f;
+
+		// --- Coins on their way to the pouch ------------------------------------
+		for (const auto& coin : coinFlights) {
+			const float t = sdlgf::ease::OutCubic(coin.ms / COIN_MS);
+			const float x = coin.fromX + (goldPouchX - coin.fromX) * t;
+			// A short hop: rise first, then drop into the pouch.
+			const float y = coin.fromY + (goldPouchY - coin.fromY) * t - std::sin(t * 3.14159265f) * 46.0f;
+			// Solid for the whole flight, then gone the moment it lands.
+			const float fade = sdlgf::ease::Clamp01((t - 0.72f) / 0.28f);
+			const int alpha = static_cast<int>(255.0f * (1.0f - fade));
+			gd->SetAlphaBlending(true);
+			gd->DrawEllipse(uiCamera, x - 1.0f, y - 1.0f, 12.0f, 12.0f, COLOR_ARGB(alpha, 255, 214, 64), true);
+			gd->SetAlphaBlending(false);
+		}
 
 		// --- Buttons -------------------------------------------------------------
 		for (auto& btn : activeButtons) {
@@ -833,11 +990,12 @@ void Demo::IShopScene::DrawUI(unsigned long long deltaTime)
 			myFontSprite->Begin();
 
 			// Gold amount (measured above, before the icon was placed).
-			myFontSprite->SetScale(GOLD_SCALE, GOLD_SCALE);
+			myFontSprite->SetScale(GOLD_SCALE * goldPopScale, GOLD_SCALE * goldPopScale);
 			myFontSprite->SetColor(COLOR_GOLD);
-			myFontSprite->SetPosition(goldX, l.panelY + (HEADER_H - goldH) / 2.0f);
-			myFontSprite->SetText(std::to_wstring(player->GetGold()) + L"G");
+			myFontSprite->SetPosition(goldX, l.panelY + (HEADER_H - goldH * goldPopScale) / 2.0f);
+			myFontSprite->SetText(std::to_wstring(goldRolling) + L"G");
 			myFontSprite->Draw(uiCamera, deltaTime);
+			myFontSprite->SetScale(GOLD_SCALE, GOLD_SCALE);
 
 			// The shop title is gone - the BUY / SELL tabs sit centred in the header instead.
 			myFontSprite->SetScale(1.0f, 1.0f);
@@ -854,10 +1012,12 @@ void Demo::IShopScene::DrawUI(unsigned long long deltaTime)
 				const auto& item = items[i];
 				const bool affordable = sellMode || (gold >= item.cost && !IsSoldOut(item));
 				const float rowY = l.listTop + (i - startIndex) * (ROW_H + ROW_GAP);
+				const float rowOffX = rowDx(i);
+				const float rowOffY = rowDy(i);
 
 				sdlgf::Color countColor;
 				const std::wstring countText = GetCountLabel(item, countColor);
-				const float textX = l.rowX + ROW_INNER_PAD;
+				const float textX = l.rowX + ROW_INNER_PAD + rowOffX;
 				float countX = textX;
 				float countY = 0.0f;
 
@@ -873,16 +1033,16 @@ void Demo::IShopScene::DrawUI(unsigned long long deltaTime)
 					const float nameH = static_cast<float>(myFontSprite->GetHeight());
 					const float blockH = countText.empty() ? nameH : nameH + COUNT_H - NAME_DESCENT;
 					const float nameY = rowY + (ROW_H - blockH) / 2.0f;
-					myFontSprite->SetPosition(nameX, nameY);
+					myFontSprite->SetPosition(nameX, nameY + rowOffY);
 					myFontSprite->Draw(uiCamera, deltaTime);
 
 					countX = nameX;
-					countY = nameY + nameH - NAME_DESCENT;
+					countY = nameY + nameH - NAME_DESCENT + rowOffY;
 				}
 				else {
 					// Same block the face loop above centred: face on top, count line under it.
 					const float faceH = static_cast<float>(CardFrame::SHEET_HEIGHT) * CARD_FACE_SCALE;
-					countY = rowY + (ROW_H - (faceH + COUNT_H)) / 2.0f + faceH;
+					countY = rowY + (ROW_H - (faceH + COUNT_H)) / 2.0f + faceH + rowOffY;
 				}
 
 				if (!countText.empty()) {
@@ -898,8 +1058,8 @@ void Demo::IShopScene::DrawUI(unsigned long long deltaTime)
 				myFontSprite->SetText(IsSoldOut(item) ? Tr(L"SOLD OUT") : std::to_wstring(item.cost) + L"G");
 				const float priceW = static_cast<float>(myFontSprite->GetWidth());
 				const float priceH = static_cast<float>(myFontSprite->GetHeight());
-				const float priceX = l.rowX + l.rowW - ROW_INNER_PAD - BUY_BTN_SIZE - 16.0f - priceW;
-				myFontSprite->SetPosition(priceX, rowY + (ROW_H - priceH) / 2.0f);
+				const float priceX = l.rowX + l.rowW - ROW_INNER_PAD - BUY_BTN_SIZE - 16.0f - priceW + rowOffX;
+				myFontSprite->SetPosition(priceX, rowY + (ROW_H - priceH) / 2.0f + rowOffY);
 				myFontSprite->Draw(uiCamera, deltaTime);
 			}
 
@@ -918,11 +1078,17 @@ void Demo::IShopScene::DrawUI(unsigned long long deltaTime)
 			// inspected row's description. Sharing the slot keeps either from having to
 			// squeeze in next to the other.
 			if (!statusMessage.empty()) {
+				// The message pops in from slightly small, so "Bought ..." reads as an event.
+				const float pop = (messagePopMs < MESSAGE_POP_MS)
+					? 0.82f + 0.18f * sdlgf::ease::OutBack(messagePopMs / MESSAGE_POP_MS)
+					: 1.0f;
+				myFontSprite->SetScale(pop, pop);
 				myFontSprite->SetColor(COLOR_STATUS);
 				myFontSprite->SetText(std::wstring(statusMessage));
-				const float msgH = static_cast<float>(myFontSprite->GetHeight());
+				const float msgH = static_cast<float>(myFontSprite->GetHeight()) * pop;
 				myFontSprite->SetPosition(l.rowX + ROW_INNER_PAD, l.footerTop + (DESC_BOX_H - msgH) / 2.0f);
 				myFontSprite->Draw(uiCamera, deltaTime);
+				myFontSprite->SetScale(1.0f, 1.0f);
 			}
 			else if (hoveredIndex >= 0) {
 				const auto lines = WrapText(myFontSprite.get(), items[hoveredIndex].description,
@@ -955,9 +1121,9 @@ void Demo::IShopScene::DrawUI(unsigned long long deltaTime)
 // Drawn after the row text batch is flushed, so its box covers the rows it overlaps.
 // Hidden while a purchase message holds the description box, same as the description.
 		if (statusMessage.empty() && hoveredIndex >= 0) {
-			const float hoveredRowY = l.listTop + (hoveredIndex - startIndex) * (ROW_H + ROW_GAP);
+			const float hoveredRowY = l.listTop + (hoveredIndex - startIndex) * (ROW_H + ROW_GAP) + rowDy(hoveredIndex);
 			// Starts under the card face and stops short of the price column.
-			const float tabX = l.rowX + ROW_INNER_PAD;
+			const float tabX = l.rowX + ROW_INNER_PAD + rowDx(hoveredIndex);
 			const float tabW = l.rowW * 0.6f;
 			DrawStatusTab(items[hoveredIndex], hoveredRowY, tabX, tabW, l.panelY + PANEL_PAD, l.footerTop - 4.0f, deltaTime);
 		}

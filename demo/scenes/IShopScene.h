@@ -134,6 +134,42 @@ namespace Demo {
 		// safely out of any button callback.
 		bool pendingRowsRebuild = false;
 
+		// --- Screen motion ------------------------------------------------------
+		// Every row shares these three timelines: the shop opens by setting the list out one
+		// row after another, a page turn slides the whole list in from the turn's direction,
+		// and a purchase washes a gold glow over the row that was bought.
+		float openMs = 0.f;
+		float listSlideMs = 1e6f;
+		float listSlideDir = 1.f;
+		// Per active-list index: ms since that row's purchase glow began (< 0 = idle).
+		std::vector<float> rowFlashMs;
+		// Hover lift per row, eased so it glides instead of snapping.
+		std::vector<float> rowHoverT;
+
+		// A coin thrown from a bought row into the gold pouch in the header.
+		struct CoinFlight { float fromX, fromY, ms; };
+		std::vector<CoinFlight> coinFlights;
+		// Where the pouch was drawn last frame, so a coin spawned in a click handler has somewhere to go.
+		float goldPouchX = 0.f, goldPouchY = 0.f;
+
+		// The gold readout rolls to its new total and pops when it changes.
+		sdlgf::Tween goldShown;
+		float goldPopMs = 1e6f;
+		// The footer message pops in instead of appearing at full size.
+		float messagePopMs = 1e6f;
+		int goldLastSeen = 0;
+		bool goldInit = false;
+
+		// How far row `slot` (0 = first visible row) is from its resting place this frame.
+		float RowSlide(int slot) const;
+		float RowLift(int slot) const;
+		// 0..1 glow left on a row after it was bought.
+		float RowFlash(int index) const;
+		// Restarts the row slide. dir > 0 means the rows come in from the right.
+		void StartListSlide(float dir);
+		// Throws a coin from a row towards the gold pouch.
+		void SpawnCoinFromRow(int index);
+
 		std::wstring statusMessage;
 		float messageTimer = 0.0f;
 		std::string shopTitle;

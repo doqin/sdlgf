@@ -51,6 +51,14 @@ namespace Demo {
 		std::shared_ptr<sdlgf::RectangleTrigger> cardSpawnTrigger;
 		std::function<void(std::shared_ptr<IEnemy>)> onRequestEnemyCard = [](std::shared_ptr<IEnemy>) {};
 		std::vector<DamageIndicator> damageIndicators;
+		// Health readout: the number eases towards the real value instead of snapping, so a hit
+		// visibly counts down, and the text flashes and jolts when it changes.
+		float hpShown = 0.f;
+		bool hpShownInit = false;
+		int hpLastSeen = 0;
+		float hpFlashMs = -1.f;      // < 0 = not flashing
+		bool hpFlashHeal = false;
+		sdlgf::Shake hpShake;
 		std::shared_ptr<sdlgf::Font> font;
 		std::shared_ptr<sdlgf::FontSprite> fontSprite;
 		ProjectileSystem projectiles;

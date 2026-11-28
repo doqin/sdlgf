@@ -8,6 +8,7 @@ namespace sdlgf {
 	class SceneManager;
 	class Texture;
 	class StaticSprite;
+	class PostProcess;
 
 	/// Base class of a game: owns the renderer and the scene stack, and draws the virtual
 	/// screen (SCREEN_WIDTH x SCREEN_HEIGHT) letterboxed into the window.
@@ -17,6 +18,9 @@ namespace sdlgf {
 		//LETTERBOXING
 		std::shared_ptr<sdlgf::Texture> renderTargetTex;
 		std::shared_ptr<sdlgf::StaticSprite> renderTargetSprite;
+		std::shared_ptr<sdlgf::PostProcess> postProcess;
+		// The finished frame (letterboxed world + UI) at window size, post-processed, then presented
+		std::shared_ptr<sdlgf::Texture> frameTex;
 		sdlgf::Camera defaultCamera;
 	protected:
 		const UINT SCREEN_WIDTH;
@@ -36,6 +40,9 @@ namespace sdlgf {
 
 		GraphicsDevice* GetGraphicsDevice();
 		SceneManager* GetSceneManager();
+		/// Full-screen effects applied to the finished frame: the letterboxed world and the UI.
+		/// Valid after Init(); every effect starts off.
+		PostProcess& GetPostProcess() { return *postProcess; }
 
 		/// Render driver and V-Sync mode Init() will create the renderer with; call before Init().
 		/// An empty name lets SDL pick the best driver (and honours SDL_RENDER_DRIVER).

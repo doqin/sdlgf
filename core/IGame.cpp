@@ -6,6 +6,7 @@
 #include "GraphicsDevice.h"
 #include "Texture.h"
 #include "Sprites.h"
+#include "PostProcess.h"
 #include <algorithm>
 #include <stdexcept>
 
@@ -40,13 +41,22 @@ void sdlgf::IGame::Draw(unsigned long long deltaTime)
 
 	sceneManager->DrawWorld(deltaTime);
 
-	// Render to actual screen and draw UI
+	// Compose the window-sized frame (letterboxed world + UI) off screen so that the
+	// post-processing sees all of it, then present it
 	graphicsDevice->RestoreRenderTarget();
 
 	int backBufferWidth = 0, backBufferHeight = 0;
 	graphicsDevice->GetOutputSize(backBufferWidth, backBufferHeight);
 	// A minimized window has nothing to draw into
 	if (backBufferWidth <= 0 || backBufferHeight <= 0) return;
+	graphicsDevice->SetViewport(0, 0, backBufferWidth, backBufferHeight);
+
+	if (!frameTex || frameTex->GetWidth() != static_cast<UINT>(backBufferWidth) || frameTex->GetHeight() != static_cast<UINT>(backBufferHeight)) {
+		auto tex = std::make_shared<sdlgf::Texture>(graphicsDevice);
+		tex->CreateRenderTarget(static_cast<UINT>(backBufferWidth), static_cast<UINT>(backBufferHeight));
+		frameTex = std::move(tex);
+	}
+	graphicsDevice->SetRenderTarget(frameTex.get());
 	graphicsDevice->SetViewport(0, 0, backBufferWidth, backBufferHeight);
 
 	graphicsDevice->Clear(0xFF000000);
@@ -89,6 +99,11 @@ void sdlgf::IGame::Draw(unsigned long long deltaTime)
 	graphicsDevice->SetVirtualTransform(scale, offsetX, offsetY);
 	sceneManager->DrawUI(deltaTime);
 
+	postProcess->Apply(*frameTex, deltaTime);
+
+	graphicsDevice->RestoreRenderTarget();
+	graphicsDevice->SetViewport(0, 0, backBufferWidth, backBufferHeight);
+	graphicsDevice->BlitOpaque(frameTex.get());
 	graphicsDevice->Present();
 }
 
@@ -113,6 +128,7 @@ void sdlgf::IGame::Init()
 	renderTargetTex = std::make_shared<sdlgf::Texture>(graphicsDevice);
 	renderTargetTex->CreateRenderTarget(SCREEN_WIDTH, SCREEN_HEIGHT);
 	renderTargetSprite = std::make_shared<sdlgf::StaticSprite>(renderTargetTex);
+	postProcess = std::make_shared<sdlgf::PostProcess>(graphicsDevice, SCREEN_WIDTH, SCREEN_HEIGHT);
 }
 
 void sdlgf::IGame::OnResize(UINT width, UINT height)
@@ -129,6 +145,8 @@ void sdlgf::IGame::OnRenderTargetsReset()
 void sdlgf::IGame::Dispose()
 {
 	// Scenes own textures: free them while the renderer still exists.
+	postProcess.reset();
+	frameTex.reset();
 	renderTargetSprite.reset();
 	renderTargetTex.reset();
 	if (sceneManager != nullptr) { delete sceneManager; sceneManager = nullptr; }

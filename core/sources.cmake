@@ -37,6 +37,7 @@ set(SDLGF_CORE_SOURCES
     graphics/Font.cpp
     graphics/GraphicsDevice.cpp
     graphics/ISprite.cpp
+    graphics/PostProcess.cpp
     graphics/Sprites.cpp
     graphics/Text.cpp
     graphics/Texture.cpp

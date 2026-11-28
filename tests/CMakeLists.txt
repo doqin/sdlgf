@@ -74,6 +74,11 @@ target_compile_definitions(sdlgf_assets_test PRIVATE SDLGF_ASSET_DIR="${CMAKE_SO
 target_link_libraries(sdlgf_assets_test PRIVATE sdlgf::core)
 add_test(NAME assets COMMAND sdlgf_assets_test)
 
+# --- Post-processing effects, headless (software renderer) -----------------------------------------
+add_executable(sdlgf_postprocess_test postprocess_test.cpp)
+target_link_libraries(sdlgf_postprocess_test PRIVATE sdlgf::core)
+add_test(NAME postprocess COMMAND sdlgf_postprocess_test)
+
 # --- Audio: WAV/OGG decoding, software mixer, AudioManager on SDL's dummy audio driver --------------
 add_executable(sdlgf_audio_test audio_test.cpp)
 target_compile_definitions(sdlgf_audio_test PRIVATE SDLGF_AUDIO_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/audio")

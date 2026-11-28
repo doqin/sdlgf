@@ -542,3 +542,16 @@ void sdlgf::GraphicsDevice::DrawTexturedTriangles(Texture* texture, const Vertex
 	texture->SetBlending(true);
 	SDL_RenderGeometry(renderer, texture->GetSDLTexture(), scratchVertices.data(), vertexCount, nullptr, 0);
 }
+
+void sdlgf::GraphicsDevice::BlitOpaque(Texture* texture)
+{
+	if (texture == nullptr || texture->GetSDLTexture() == nullptr) return;
+	SDL_Texture* native = texture->GetSDLTexture();
+	SDL_SetTextureBlendMode(native, SDL_BLENDMODE_NONE);
+	SDL_SetTextureScaleMode(native, SDL_SCALEMODE_NEAREST);
+	SDL_SetTextureColorMod(native, 255, 255, 255);
+	SDL_SetTextureAlphaMod(native, 255);
+	SDL_RenderTexture(renderer, native, nullptr, nullptr);
+	// Texture keeps its own idea of the blend mode (true): put the real one back.
+	SDL_SetTextureBlendMode(native, alphaBlendMode);
+}

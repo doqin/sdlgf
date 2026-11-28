@@ -103,6 +103,7 @@ namespace sdlgf {
 
 		void SetAlphaBlending(bool enabled);
 		void SetScissorTest(bool enabled);
+		bool GetScissorTest() const { return scissorEnabled; }
 		void SetScissorRect(const RECT& rect);
 
 		/// <summary>
@@ -145,6 +146,11 @@ namespace sdlgf {
 		/// This is what every sprite draws with.
 		void DrawTexturedQuad(Texture* texture, const sdlgf::Mat4& transform, float x, float y, float width, float height,
 			float u0, float v0, float u1, float v1, sdlgf::Color color);
+
+		/// Copies `texture` over the whole current render target 1:1, replacing what is there and
+		/// ignoring the texture's alpha (a window has no alpha; drawing one with blending would
+		/// let the undefined back buffer shine through wherever the texture is not fully opaque).
+		void BlitOpaque(Texture* texture);
 
 		/// A vertex of DrawTexturedTriangles: position in render-target pixels, texture coordinates.
 		struct Vertex {

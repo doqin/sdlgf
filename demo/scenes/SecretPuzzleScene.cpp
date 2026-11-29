@@ -28,7 +28,8 @@ void Demo::SecretPuzzleScene::OnInit()
 	RegisterPortalLayer("trigger_p_next_world");
 	RegisterPortalLayer("trigger_p_next");
 	map->SetAreaUpdateHandler("trigger_p_back", [this](const sdlgf::Map::ObjectArea& area) {
-		CreatePortalTransition("TutorialWorldScene", -263.f, -295.f, "bgm_tutorial", 0.5f);
+		// Back out through the Cache Basement vault: two tiles north of its portal, so it does not retrigger
+		CreatePortalTransition("ThreadAlleyScene", 1032.f, 470.f, "bgm_arcade", 0.2f);
 	});
 
 	map->SetAreaUpdateHandler("trigger_p_next_world", [this](const sdlgf::Map::ObjectArea& area) {

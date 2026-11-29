@@ -22,7 +22,6 @@ void Demo::TutorialWorldScene::OnInit()
 	InitCore(248, 184, L"./assets/tutorial.tmx");
 
 	SetChapterTitle(Tr(L"CHAPTER I: CLOUD CANOPY"), Tr(L"< System Initialized >"));
-	// trigger_secret is intentionally left off the map - the secret room should stay a discovery
 	RegisterPortalLayer("trigger_p");
 	RegisterPortalLayer("trigger_lab");
 	map->SetAreaUpdateHandler("trigger_p", [this](const sdlgf::Map::ObjectArea& area) {
@@ -31,9 +30,6 @@ void Demo::TutorialWorldScene::OnInit()
 	});
 	map->SetAreaUpdateHandler("trigger_lab", [this](const sdlgf::Map::ObjectArea& area) {
 		CreatePortalTransition("LabInsideScene", 64.f, -1.f, "bgm_secret", 0.3f);
-	});
-	map->SetAreaUpdateHandler("trigger_secret", [this](const sdlgf::Map::ObjectArea& area) {
-		CreatePortalTransition("SecretPuzzleScene", -84 * 16, -39 * 16, "bgm_secret", 0.3f);
 	});
 
 	NPCConfig daudauConfig = { L"assets/daudau-Sheet.png", 32, 32, 5, 12, 24.f, 8.f, 12.f };

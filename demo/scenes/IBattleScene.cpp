@@ -2112,7 +2112,7 @@ bool Demo::IBattleScene::EnemyAttackUpdate(unsigned long long deltaTime) {
 					if (bossDeaths->GetDeaths(bossId) >= BossHintDeaths(bossId)) {
 						hint = Tr(L"Hint: ") + GetBossHint(bossId);
 						if ((bossId == "TrojanEnemy" || bossId == "KeyeproEnemy") && QuestManager::GetInstance()->GetQuestState("SecretBoss_Pacman") != QuestState::Completed) {
-							hint += L"\n" + Tr(L"Tip: a secret area hides west of Cloud Canopy. Its boss drops gear that helps here.");
+							hint += L"\n" + Tr(L"Tip: a secret area hides behind the vault door south of Thread Alley's lower hall. Its boss drops gear that helps here.");
 						}
 					}
 				}

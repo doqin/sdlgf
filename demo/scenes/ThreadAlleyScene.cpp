@@ -37,6 +37,11 @@ void Demo::ThreadAlleyScene::OnInit()
 	map->SetAreaUpdateHandler("trigger_tutorial", [this](const sdlgf::Map::ObjectArea& area) {
 		CreatePortalTransition("TutorialWorldScene", 840.f, -1144.f, "bgm_tutorial", 0.5f);
 	});
+	// The portal at the south end of the Cache Basement vault. It is left off the minimap on purpose
+	// (not registered with RegisterPortalLayer): the secret world should stay a discovery.
+	map->SetAreaUpdateHandler("trigger_secret", [this](const sdlgf::Map::ObjectArea& area) {
+		CreatePortalTransition("SecretPuzzleScene", -84 * 16, -39 * 16, "bgm_secret", 0.3f);
+	});
 
 	shopPoints.push_back(std::make_shared<ShopPoint>(transformManager, -606, -548));
 	shopPoints.back()->Init(game, game->GetGraphicsDevice(), &camera, player, colliderManager, font, drawBuffer,

@@ -216,43 +216,49 @@ void Demo::Player::Update(unsigned long long deltaTime) {
 	if (footprintEmitter->Update(deltaTime, footX, footY, 0.f, 1.f, 1.f, 0xFFFFFFFF, isWalking && footprintsEnabled)) {
 		nextFootLeft = !nextFootLeft;
 	}
-	// Camera movement
+	// Camera movement: frame-rate independent damping toward the player, led ahead of their
+	// actual velocity (so walking into a wall does not drift it) and eased out slightly while sprinting.
 	if (followCamera) {
-		auto cameraPos = camera->GetPosition();
+		const float dt = static_cast<float>(deltaTime) / 1000.f;
+		const float CAMERA_FOLLOW_RATE = 7.f;      // 1/s; higher = tighter
+		const float CAMERA_LOOK_AHEAD = 36.f;      // world px of lead at full sprint speed
+		const float CAMERA_LOOK_RATE = 4.f;        // 1/s; how fast the lead builds and relaxes
+		const float CAMERA_SPRINT_ZOOM = 0.95f;    // zoom multiplier while sprinting
+		const float CAMERA_ZOOM_RATE = 3.f;        // 1/s
+		const float TELEPORT_SPEED = VELOCITY * SPRINT_MULTIPLIER * 4.f;
+		auto damp = [](float rate, float dtSec) { return 1.f - std::exp(-rate * dtSec); };
+
 		auto [playerPosX, playerPosY] = GetLocalPosition();
-		sdlgf::Vec2 vec{ playerPosX - cameraPos.x, playerPosY - cameraPos.y };
-		const float EPSILON = 0.0001f;
-		const float CAMERA_EASE_IN_TIME_MS = 220.f;
-		const float CAMERA_EASE_OUT_DISTANCE = 64.f;
-		auto smoothStep = [](float t) {
-			t = (std::max)(0.f, (std::min)(1.f, t));
-			return t * t * (3.f - 2.f * t);
-			};
+		sdlgf::Vec2 velocity{ 0.f, 0.f };
+		if (cameraTrackInit && dt > 0.f) {
+			velocity = { (playerPosX - cameraLastPlayerPos.x) / dt, (playerPosY - cameraLastPlayerPos.y) / dt };
+			const float speed = std::sqrt(velocity.x * velocity.x + velocity.y * velocity.y);
+			if (speed > TELEPORT_SPEED) velocity = { 0.f, 0.f }; // portal / respawn, not movement
+		}
+		cameraLastPlayerPos = { playerPosX, playerPosY };
+		cameraTrackInit = true;
 
-		const float distanceSq = vec.x * vec.x + vec.y * vec.y;
-		if (distanceSq > EPSILON * EPSILON) {
-			const float distance = std::sqrt(distanceSq);
-			if (distance <= CAMERA_SNAP_MARGIN + EPSILON) {
-				camera->SetPosition(playerPosX, playerPosY);
-				cameraDeltaTime = 0.f;
-			}
-			else {
-				cameraDeltaTime += deltaTime;
-				const float maxSpeed = 3000 /*isRunning ? VELOCITY * SPRINT_MULTIPLIER : VELOCITY*/;
-				const float easeIn = smoothStep(cameraDeltaTime / CAMERA_EASE_IN_TIME_MS);
-				const float easeOut = smoothStep(distance / CAMERA_EASE_OUT_DISTANCE);
-				const float easeFactor = easeIn * easeOut;
-				const float stepDistance = (std::min)(distance, maxSpeed * (std::max)(0.05f, easeFactor) * deltaTime / 1000.f);
+		const float fullSpeed = VELOCITY * SPRINT_MULTIPLIER;
+		const float lookK = damp(CAMERA_LOOK_RATE, dt);
+		cameraLookOffset.x += (velocity.x / fullSpeed * CAMERA_LOOK_AHEAD - cameraLookOffset.x) * lookK;
+		cameraLookOffset.y += (velocity.y / fullSpeed * CAMERA_LOOK_AHEAD - cameraLookOffset.y) * lookK;
 
-				const float invDistance = 1.f / distance;
-				const float stepX = vec.x * invDistance * stepDistance;
-				const float stepY = vec.y * invDistance * stepDistance;
-				camera->SetPosition(cameraPos.x + stepX, cameraPos.y + stepY);
-			}
+		auto cameraPos = camera->GetPosition();
+		sdlgf::Vec2 vec{ playerPosX + cameraLookOffset.x - cameraPos.x, playerPosY + cameraLookOffset.y - cameraPos.y };
+		const float distance = std::sqrt(vec.x * vec.x + vec.y * vec.y);
+		if (distance <= CAMERA_SNAP_MARGIN * 0.05f) {
+			camera->SetPosition(playerPosX + cameraLookOffset.x, playerPosY + cameraLookOffset.y);
 		}
 		else {
-			cameraDeltaTime = 0.f;
+			const float k = damp(CAMERA_FOLLOW_RATE, dt);
+			camera->SetPosition(cameraPos.x + vec.x * k, cameraPos.y + vec.y * k);
 		}
+
+		// Zoom is a multiplier on whatever base zoom the scene set, so external SetZoom calls still work.
+		const float baseZoom = camera->GetZoom() / cameraZoomScale;
+		const float zoomTarget = (isRunning && isWalking) ? CAMERA_SPRINT_ZOOM : 1.f;
+		cameraZoomScale += (zoomTarget - cameraZoomScale) * damp(CAMERA_ZOOM_RATE, dt);
+		camera->SetZoom(baseZoom * cameraZoomScale);
 	}
 
 	static float toggleCooldown = 0.0f;

@@ -35,6 +35,10 @@ namespace Demo {
 		bool isBattling = false;
 		bool isFocused = false; // moving at normal speed (not sprinting); shows the hitbox in battle
 		float cameraDeltaTime = 0;
+		bool cameraTrackInit = false;
+		sdlgf::Vec2 cameraLastPlayerPos{ 0.f, 0.f };
+		sdlgf::Vec2 cameraLookOffset{ 0.f, 0.f };
+		float cameraZoomScale = 1.f;
 		bool followCamera = true;
 		bool isInvincible = false;
 		float timeSinceTurnedInvincible = 0.f;

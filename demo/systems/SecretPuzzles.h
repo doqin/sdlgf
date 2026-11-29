@@ -55,7 +55,7 @@ namespace Demo {
 		};
 		enum class TargetKind { Lever, Plaque, Pedestal, Peg };
 		struct Target { TargetKind kind; size_t index; float x, y; };
-		struct Plaque { RootLayout::Cell cell; std::vector<std::wstring> lines; };
+		struct Plaque { RootLayout::Cell cell; std::vector<std::wstring> lines; std::shared_ptr<sdlgf::RectangleCollider> col; };
 
 		Game* game = nullptr;
 		sdlgf::GraphicsDevice* gd = nullptr;
@@ -77,6 +77,8 @@ namespace Demo {
 
 		// ---- Simon
 		bool simonDone = false;
+		bool simonArmed = false;             // the pattern starts once the player walks up to the pedestal
+		std::shared_ptr<sdlgf::RectangleCollider> pedestalCol;
 		int simonRound = 0;                  // 0..2
 		int simonPos = 0;                    // how many correct pads this round
 		bool simonShowing = false;
@@ -98,6 +100,9 @@ namespace Demo {
 		bool hanoiDone = false;
 		std::array<std::vector<int>, 3> pegs;   // disc sizes, smallest on top (back)
 		int heldDisk = 0;                        // 0 = empty hand
+		int heldFrom = -1;                       // peg the held disc came from; it goes back there if dropped far away
+		void ReturnHeldDisk(bool announce);
+		bool AllSafeRevealed() const;
 
 		void InitMapColliders();
 		void SetGateOpen(Gate& g, bool open);
@@ -105,7 +110,7 @@ namespace Demo {
 		void UpdateMines(unsigned long long dt, bool canInteract);
 		void UpdateHanoi(bool canInteract);
 		void Activate(const Target& t);
-		void StartSimonRound(int round);
+		void StartSimonRound(int round, float leadInMs);
 		void FailSimon();
 		void FinishSimon();
 		void RevealAt(int col, int row);

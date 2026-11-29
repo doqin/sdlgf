@@ -24,13 +24,12 @@ namespace Demo::RootLayout {
 	inline constexpr Cell GATE2_POST_A{ -18, -2 };
 	inline constexpr Cell GATE2_POST_B{ -15, -2 };
 	inline constexpr int GATE2_BEAM_X0 = -17, GATE2_BEAM_X1 = -16, GATE2_BEAM_Y = -2;
-	inline constexpr Cell GATE2_PLAQUE{ -19, -4 };
 
-	// ---- puzzle 1: Simon pads, four 2x2 tiles deep band left of the corridor
-	inline constexpr int PAD_Y0 = -12, PAD_Y1 = -11;
-	inline constexpr int PAD_X[4] = { -76, -71, -66, -62 };
+	// ---- puzzle 1: Simon pads, four 2x2 tiles in a row on a clear stretch (x -67..-51, y -12..-9 is open ground)
+	inline constexpr int PAD_Y0 = -11, PAD_Y1 = -10;
+	inline constexpr int PAD_X[4] = { -65, -61, -57, -53 };
 	inline constexpr Cell SIMON_PEDESTAL{ -59, -9 };
-	inline constexpr Cell SIMON_PLAQUE{ -52, -9 };
+	inline constexpr Cell SIMON_PLAQUE{ -55, -9 };
 
 	// ---- puzzle 2: minefield, an 8x6 grid of single tiles. Row 0 (north) is the entry row and is mine-free.
 	inline constexpr int MINE_X0 = -65, MINE_Y0 = 2, MINE_COLS = 8, MINE_ROWS = 6, MINE_ENTRY_COL = 4;
@@ -45,7 +44,7 @@ namespace Demo::RootLayout {
 	};
 	// cones that fence the field's east side so it cannot be walked around
 	inline constexpr int CONE_X = -58, CONE_Y0 = 2, CONE_Y1 = 7;
-	inline constexpr Cell MINE_PLAQUE{ -56, 1 };
+	inline constexpr Cell MINE_PLAQUE{ -60, 0 };
 
 	// ---- puzzle 3: Tower of Hanoi, three pegs in the ante-chamber south of the NE corridor
 	inline constexpr Cell PEG[3] = { { -23, 10 }, { -20, 10 }, { -17, 10 } };

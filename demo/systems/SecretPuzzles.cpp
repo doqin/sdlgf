@@ -13,7 +13,7 @@ namespace {
 	constexpr float FEET = 16.f;
 
 	// puzzleprops.png frames (16x32, 16x16 art in the lower half)
-	enum Frame { CRATE = 0, CRATE_LIT, PLATE_OFF, PLATE_ON, LEVER_OFF, LEVER_ON, RESET_NODE, LAMP_OFF, LAMP_ON, PLAQUE, POST_L_ON, POST_L_OFF, POST_R_ON, POST_R_OFF, POST_T_ON, POST_T_OFF, POST_B_ON, POST_B_OFF, BEAM_H, BEAM_V };
+	enum Frame { CRATE = 0, CRATE_LIT, PLATE_OFF, PLATE_ON, LEVER_OFF, LEVER_ON, RESET_NODE, LAMP_OFF, LAMP_ON, PLAQUE, POST_L_ON, POST_L_OFF, POST_R_ON, POST_R_OFF, POST_T_ON, POST_T_OFF, POST_B_ON, POST_B_OFF, BEAM_H, BEAM_V, SHARD };
 
 	// Simon: the four pads light in fixed patterns that grow each round. Pad order is the on-screen order
 	// (left to right = red, green, blue, yellow), so the sequence can be read straight off the field.
@@ -83,13 +83,16 @@ namespace Demo {
 		gate2.colB = MakeCollider(gate2.postB.x * TILE, gate2.postB.y * TILE, 16, 16);
 		gate2.colBeam = MakeCollider(gate2.x0, gate2.y, gate2.x1 - gate2.x0, 16);
 
-		auto addPlaque = [this](Cell c, std::vector<std::wstring> lines) { plaques.push_back({ c, std::move(lines) }); };
+		auto addPlaque = [this](Cell c, std::vector<std::wstring> lines) {
+			plaques.push_back({ c, std::move(lines), MakeCollider(c.x * TILE, c.y * TILE, 16, 16) });
+		};
+		pedestalCol = MakeCollider(SIMON_PEDESTAL.x * TILE, SIMON_PEDESTAL.y * TILE, 16, 16);
 		addPlaque(GATE1_PLAQUE, {
 			Tr(L"A relay lock. Both seals must be lit before the barrier drops."),
 			Tr(L"The two seals answer to the colour pads in the deep band to the north, and to the minefield beside them.") });
 		addPlaque(SIMON_PLAQUE, {
 			Tr(L"Four colour pads. The pedestal plays a pattern; step on the pads in that order."),
-			Tr(L"Each round adds two more steps. A wrong step resets the round, not your progress.") });
+			Tr(L"Each round adds two more steps. A wrong step replays the round, not your progress.") });
 		addPlaque(MINE_PLAQUE, {
 			Tr(L"A minefield, laid flat in the grass. A number counts the mines touching that tile."),
 			Tr(L"Every field here can be solved by thought alone. Step only where the numbers prove it safe."),
@@ -97,7 +100,6 @@ namespace Demo {
 		addPlaque(HANOI_PLAQUE, {
 			Tr(L"Four discs on the data pegs. Move the whole stack to the eastern peg."),
 			Tr(L"One disc at a time, and never a larger disc onto a smaller one. The eastern gate answers to it.") });
-		addPlaque(GATE2_PLAQUE, { Tr(L"The eastern seal is a single light. The pegs below control it.") });
 
 		pegs[0] = { 4, 3, 2, 1 };             // back() is the top disc
 		pegs[1].clear(); pegs[2].clear();
@@ -108,12 +110,12 @@ namespace Demo {
 		for (size_t i = 0; i < 3; ++i) { auto c = centre(PEG[i]); targets.push_back({ TargetKind::Peg, i, c.first, c.second }); }
 		for (size_t i = 0; i < plaques.size(); ++i) { auto c = centre(plaques[i].cell); targets.push_back({ TargetKind::Plaque, i, c.first, c.second }); }
 
-		StartSimonRound(0);
+		simonSeq.clear();
 	}
 
 	// ---- Simon -------------------------------------------------------------------------------
 
-	void SecretPuzzles::StartSimonRound(int round) {
+	void SecretPuzzles::StartSimonRound(int round, float leadInMs) {
 		simonRound = round;
 		simonPos = 0;
 		simonSeq.clear();
@@ -123,7 +125,7 @@ namespace Demo {
 			seed = seed * 1664525u + 1013904223u;
 			simonSeq.push_back(static_cast<int>((seed >> 16) % 4u));
 		}
-		simonShowing = true; simonTimer = 0.f; simonShowIdx = 0; simonLit = -1; lastPad = -1;
+		simonShowing = true; simonTimer = -leadInMs; simonShowIdx = 0; simonLit = -1; lastPad = -1; simonArmed = true;
 	}
 
 	int SecretPuzzles::PadUnderPlayer() const {
@@ -143,7 +145,7 @@ namespace Demo {
 		simonWrongFlash = 0.6f;
 		simonPos = 0;
 		sdlgf::AudioManager::GetInstance()->Play("error", false, 0.4f);
-		StartSimonRound(simonRound);
+		StartSimonRound(simonRound, 1100.f);   // longer than the 0.6 s all-pads flash, so step 1 is seen
 	}
 
 	void SecretPuzzles::FinishSimon() {
@@ -157,12 +159,20 @@ namespace Demo {
 	void SecretPuzzles::UpdateSimon(unsigned long long dt, bool canInteract) {
 		if (simonWrongFlash > 0.f) simonWrongFlash = (std::max)(0.f, simonWrongFlash - static_cast<float>(dt) / 1000.f);
 		if (simonDone) { simonLit = -1; return; }
+		if (!simonArmed) {
+			// the pattern starts by itself when the player first comes close to the pedestal
+			const auto [px, py] = player->GetWorldPosition();
+			if (std::hypot(px - (SIMON_PEDESTAL.x * TILE + 8.f), py - (SIMON_PEDESTAL.y * TILE + 8.f)) < 120.f && canInteract)
+				StartSimonRound(simonRound, 700.f);
+			return;
+		}
 		if (simonShowing) {
 			simonTimer += static_cast<float>(dt);
+			if (simonTimer < 0.f) { simonLit = -1; lastPad = -1; return; }
 			const float step = static_cast<float>(SIMON_SHOW_MS + SIMON_GAP_MS);
 			const int idx = static_cast<int>(simonTimer / step);
 			const float phase = std::fmod(simonTimer, step);
-			if (idx >= static_cast<int>(simonSeq.size())) { simonShowing = false; simonLit = -1; simonTimer = 0.f; return; }
+			if (idx >= static_cast<int>(simonSeq.size())) { simonShowing = false; simonLit = -1; simonTimer = 0.f; lastPad = PadUnderPlayer(); return; }
 			simonLit = (phase < SIMON_SHOW_MS) ? simonSeq[idx] : -1;
 			if (simonLit >= 0 && simonLit != lastPad) sdlgf::AudioManager::GetInstance()->Play("bleep" + std::to_string(3 + simonLit), false, 0.5f);
 			lastPad = simonLit;
@@ -180,7 +190,7 @@ namespace Demo {
 		if (simonPos < static_cast<int>(simonSeq.size())) return;
 		if (simonRound + 1 >= SIMON_ROUNDS) { FinishSimon(); return; }
 		sdlgf::AudioManager::GetInstance()->Play("power_up3", false, 0.45f);
-		StartSimonRound(simonRound + 1);
+		StartSimonRound(simonRound + 1, 800.f);
 	}
 
 	// ---- minefield ---------------------------------------------------------------------------
@@ -230,12 +240,19 @@ namespace Demo {
 		if (mineRevealed[row][col]) return;
 		mineRevealed[row][col] = true;
 		if (!mineDone) sdlgf::AudioManager::GetInstance()->Play("open_inv", false, 0.25f);
-		if (row == MINE_ROWS - 1 && !mineDone) {
+		if (!mineDone && AllSafeRevealed()) {
 			mineDone = true;
 			sdlgf::AudioManager::GetInstance()->Play("power_up2", false, 0.6f);
 			Tell(Tr(L"Mine seal lit."));
 			SetGateOpen(gate1, simonDone && mineDone);
 		}
+	}
+
+	bool SecretPuzzles::AllSafeRevealed() const {
+		for (int r = 0; r < MINE_ROWS; ++r)
+			for (int c = 0; c < MINE_COLS; ++c)
+				if (!MINE_MAP[r][c] && !mineRevealed[r][c]) return false;
+		return true;
 	}
 
 	void SecretPuzzles::ResetMinefield() {
@@ -255,9 +272,22 @@ namespace Demo {
 
 	// ---- hanoi -------------------------------------------------------------------------------
 
+	void SecretPuzzles::ReturnHeldDisk(bool announce) {
+		if (heldDisk == 0) return;
+		pegs[heldFrom >= 0 ? heldFrom : 0].push_back(heldDisk);
+		heldDisk = 0; heldFrom = -1;
+		if (announce) {
+			sdlgf::AudioManager::GetInstance()->Play("card_snap2", false, 0.4f);
+			Tell(Tr(L"The disc slides back to its peg."));
+		}
+	}
+
 	void SecretPuzzles::UpdateHanoi(bool canInteract) {
 		(void)canInteract;
-		if (hanoiDone) return;
+		if (heldDisk == 0) return;
+		const auto [px, py] = player->GetWorldPosition();
+		const float cx = PEG[1].x * TILE + 8.f, cy = PEG[1].y * TILE + 8.f;
+		if (std::hypot(px - cx, py - cy) > 130.f) ReturnHeldDisk(true);
 	}
 
 	// ---- shared ------------------------------------------------------------------------------
@@ -269,18 +299,18 @@ namespace Demo {
 		case TargetKind::Pedestal:
 			if (simonDone) { Say(Tr(L"Colour Seat"), { Tr(L"The seal is lit. Nothing left to play.") }); break; }
 			audio->Play("btn_click", false, 0.5f);
-			StartSimonRound(simonRound);
+			StartSimonRound(simonRound, 300.f);
 			break;
 		case TargetKind::Peg: {
 			if (hanoiDone) { Say(Tr(L"Data Peg"), { Tr(L"The eastern gate is already open.") }); break; }
 			auto& peg = pegs[t.index];
 			if (heldDisk == 0) {
 				if (peg.empty()) { audio->Play("error", false, 0.3f); break; }
-				heldDisk = peg.back(); peg.pop_back();
+				heldDisk = peg.back(); heldFrom = static_cast<int>(t.index); peg.pop_back();
 				audio->Play("btn_click", false, 0.5f);
 			} else {
 				if (!peg.empty() && peg.back() < heldDisk) { audio->Play("error", false, 0.35f); Tell(Tr(L"A larger disc cannot rest on a smaller one.")); break; }
-				peg.push_back(heldDisk); heldDisk = 0;
+				peg.push_back(heldDisk); heldDisk = 0; heldFrom = -1;
 				audio->Play("card_snap1", false, 0.5f);
 				if (pegs[2].size() == HANOI_DISCS) {
 					hanoiDone = true;
@@ -297,6 +327,7 @@ namespace Demo {
 	void SecretPuzzles::Update(unsigned long long dt, bool canInteract) {
 		UpdateSimon(dt, canInteract);
 		UpdateMines(dt, canInteract);
+		UpdateHanoi(canInteract);
 
 		nearTarget = -1;
 		if (!canInteract) return;
@@ -415,12 +446,13 @@ namespace Demo {
 		gate(gate1, 0, 0);
 		gate(gate2, 0, 0);
 		// lock lamps on gate 1
-		add(UNDER, [=, this]() {
+		// (the seal lamps sit inside the barrier, so they vanish with it: an open doorway must stay clear)
+		if (!gate1.open) add(CellDepth(GATE1_LAMP_A.y) + 0.5f, [=, this]() {
 			DrawFrame(simonDone ? LAMP_ON : LAMP_OFF, GATE1_LAMP_A.x, GATE1_LAMP_A.y, *cam, deltaTime);
 			DrawFrame(mineDone ? LAMP_ON : LAMP_OFF, GATE1_LAMP_B.x, GATE1_LAMP_B.y, *cam, deltaTime);
 		});
 		// plaques and pedestal
-		for (const auto& p : plaques) add(CellDepth(p.cell.y), [=, this]() { DrawFrame(PLAQUE, p.cell.x, p.cell.y, *cam, deltaTime); });
+		for (const auto& p : plaques) add(CellDepth(p.cell.y), [=, this]() { DrawFrame(SHARD, p.cell.x, p.cell.y, *cam, deltaTime); });
 		add(CellDepth(SIMON_PEDESTAL.y), [=, this]() { DrawFrame(simonDone ? RESET_NODE : LEVER_OFF, SIMON_PEDESTAL.x, SIMON_PEDESTAL.y, *cam, deltaTime); });
 		// flat puzzle surfaces
 		add(UNDER, [=, this]() { DrawPads(*cam, deltaTime); });
@@ -457,8 +489,12 @@ namespace Demo {
 		j["gate1"] = gate1.open;
 		j["gate2"] = gate2.open;
 		j["pegs"] = nlohmann::json::array();
-		for (const auto& p : pegs) { nlohmann::json a = nlohmann::json::array(); for (int d : p) a.push_back(d); j["pegs"].push_back(a); }
-		j["held"] = heldDisk;
+		for (size_t i = 0; i < pegs.size(); ++i) {
+			nlohmann::json a = nlohmann::json::array();
+			for (int d : pegs[i]) a.push_back(d);
+			if (heldDisk != 0 && static_cast<int>(i) == (heldFrom >= 0 ? heldFrom : 0)) a.push_back(heldDisk);   // saved as if put back
+			j["pegs"].push_back(a);
+		}
 		j["mineRevealed"] = nlohmann::json::array();
 		for (int r = 0; r < MINE_ROWS; ++r) { nlohmann::json a = nlohmann::json::array(); for (int c = 0; c < MINE_COLS; ++c) a.push_back(mineRevealed[r][c]); j["mineRevealed"].push_back(a); }
 		out["secretPuzzles"] = std::move(j);
@@ -478,7 +514,8 @@ namespace Demo {
 				std::sort(pegs[i].begin(), pegs[i].end(), std::greater<int>());   // back() is the top
 			}
 		}
-		heldDisk = j.value("held", 0);
+		heldDisk = 0; heldFrom = -1;
+		simonArmed = false;
 		if (j.contains("mineRevealed") && j["mineRevealed"].is_array()) {
 			for (int r = 0; r < MINE_ROWS && r < static_cast<int>(j["mineRevealed"].size()); ++r)
 				for (int c = 0; c < MINE_COLS && c < static_cast<int>(j["mineRevealed"][r].size()); ++c)

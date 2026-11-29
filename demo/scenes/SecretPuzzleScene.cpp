@@ -150,10 +150,10 @@ void Demo::SecretPuzzleScene::OnInit()
 	};
 
 	spawnSecret(-1140.f, -400.f, "sec_bat_01", { "VampireBatEnemy" }, false, false);
-	spawnSecret(-910.f, 80.f, "sec_eye_01", { "DemonEyeEnemy" }, false, false);
+	spawnSecret(-632.f, -136.f, "sec_eye_01", { "DemonEyeEnemy" }, false, false);
 	spawnSecret(-780.f, 470.f, "sec_rand_bat_eye_01", { "VampireBatEnemy", "DemonEyeEnemy" }, true, false);
 	spawnSecret(-480.f, 450.f, "sec_rand_keye_bat_01", { "KeyeEnemy", "VampireBatEnemy" }, true, false);
-	spawnSecret(-330.f, 160.f, "sec_duo_bat_01", { "VampireBatEnemy", "KernelEnemy" }, false, false);
+	spawnSecret(-280.f, 392.f, "sec_duo_bat_01", { "VampireBatEnemy", "KernelEnemy" }, false, false);
 	spawnSecret(-440.f, -80.f, "sec_mimic_trap_01", { "MimicEnemy" }, false, false);
 	spawnSecret(-300.f, -450.f, "sec_rand_3types_01", { "DemonEyeEnemy", "KernelEnemy", "MimicEnemy" }, true, false);
 	spawnSecret(-60.f, -460.f, "sec_bat_02", { "VampireBatEnemy" }, false, false);
@@ -244,6 +244,8 @@ void Demo::SecretPuzzleScene::OnUpdate(unsigned long long deltaTime)
 void Demo::SecretPuzzleScene::OnDrawWorld(std::vector<DepthNode>& depthNodes, unsigned long long deltaTime)
 {
 	puzzles.Collect([&](float y, std::function<void()> draw) { AddDepthNode(depthNodes, y, std::move(draw)); }, camera, deltaTime);
+	// The blinking maze walls must be painted over the map tiles (the background is drawn before them), but under actors.
+	AddDepthNode(depthNodes, -90000.f, [this, deltaTime]() { DrawMazeWalls(game->GetGraphicsDevice(), deltaTime); });
 	if (cupidNPC) AddDepthNode(depthNodes, cupidNPC->GetWorldY(), [&, deltaTime]() { cupidNPC->Draw(camera, deltaTime); });
 }
 
@@ -353,51 +355,47 @@ void Demo::SecretPuzzleScene::OnRestoreSaveData(const nlohmann::json& inData)
 
 void Demo::SecretPuzzleScene::DrawBackground(sdlgf::GraphicsDevice* gd, unsigned long long deltaTime)
 {
-	// Bliss: a blue sky that barely moves, far and near hills that slide at different rates, and clouds that
-	// drift on their own. Everything is drawn in UI space with the virtual resolution, so it fills any window.
+	// Bliss: a blue sky that barely moves, far and near hills that slide at different rates, and clouds that drift
+	// slowly on their own. Drawn through the UI camera (origin in the screen centre), so y = +sh/2 is the bottom edge.
 	const float sw = static_cast<float>(game->GetVirtualWidth());
 	const float sh = static_cast<float>(game->GetVirtualHeight());
 	const auto pos = camera.GetPosition();
-	bgScrollX += static_cast<float>(deltaTime) * 0.012f;
-	const auto quad = [&](sdlgf::Texture* t, float x, float y, float w, float h) {
-		if (t) gd->DrawTexturedQuad(t, sdlgf::Mat4::Identity(), x, y, w, h, 0.f, 0.f, 1.f, 1.f, 0xFFFFFFFF);
+	const sdlgf::Mat4 ui = uiCamera.GetTransformMatrix();
+	bgScrollX += static_cast<float>(deltaTime) * 0.001f;          // seconds
+	const auto quad = [&](sdlgf::Texture* t, float x, float y, float w, float h, float u0 = 0.f, float v0 = 0.f, float u1 = 1.f, float v1 = 1.f) {
+		if (t) gd->DrawTexturedQuad(t, ui, x, y, w, h, u0, v0, u1, v1, 0xFFFFFFFF);
 	};
 
-	// sky: cover the screen, stretched (the gradient is smooth so this never shows)
-	quad(bgSky.get(), -sw * 0.5f, -sh * 0.5f, sw * 2.f, sh * 2.f);
+	// sky: stretched over the whole screen (the gradient is smooth, so this never shows)
+	quad(bgSky.get(), -sw, -sh, sw * 2.f, sh * 2.f);
 
-	// clouds: parallax 0.25, wrapped horizontally
+	// clouds: slow drift (a few px/s) plus a little parallax, wrapped around the screen
 	if (bgClouds) {
-		static const struct { float x, y, w, h, u0, v0, u1, v1, speed; } CLOUD[4] = {
-			{ 40.f,   -170.f, 96.f, 40.f, 0.f, 0.f, 1.f, 40.f / 138.f, 7.f },
-			{ 460.f,  -150.f, 64.f, 28.f, 0.f, 40.f / 138.f, 1.f, 68.f / 138.f, 4.f },
-			{ 250.f,  -40.f, 128.f, 48.f, 0.f, 68.f / 138.f, 1.f, 116.f / 138.f, 10.f },
-			{ 640.f,  -190.f, 48.f, 22.f, 0.f, 116.f / 138.f, 1.f, 1.f, 5.f },
+		static const struct { float x, y, w, h, v0, v1, speed; } CLOUD[4] = {
+			{ -380.f, -250.f, 192.f, 80.f, 0.f / 138.f, 40.f / 138.f, 5.f },
+			{ 120.f,  -210.f, 128.f, 56.f, 40.f / 138.f, 68.f / 138.f, 3.f },
+			{ -60.f,  -140.f, 256.f, 96.f, 68.f / 138.f, 116.f / 138.f, 7.f },
+			{ 330.f,  -280.f, 96.f,  44.f, 116.f / 138.f, 138.f / 138.f, 4.f },
 		};
-		const float span = sw + 320.f;
+		const float span = sw + 640.f;
 		for (const auto& c : CLOUD) {
-			float x = c.x - pos.x * 0.25f + bgScrollX * c.speed * 6.f;
-			x = std::fmod(x + 160.f, span); if (x < 0) x += span; x -= 160.f;
-			gd->DrawTexturedQuad(bgClouds.get(), sdlgf::Mat4::Identity(), x, c.y - pos.y * 0.10f, c.w, c.h,
-				c.u0, c.v0, c.u1, c.v1, 0xFFFFFFFF);
+			float x = c.x - pos.x * 0.03f + bgScrollX * c.speed + sw * 0.5f + 320.f;
+			x = std::fmod(x, span); if (x < 0.f) x += span;
+			x -= sw * 0.5f + 320.f;
+			quad(bgClouds.get(), x, c.y - pos.y * 0.02f, c.w, c.h, 0.f, c.v0, 1.f, c.v1);
 		}
 	}
 
-	// hills: far at 0.15, near at 0.35, both pinned near the bottom of the screen
-	if (bgHillFar) {
-		const float w = sw * 1.35f, h = 72.f * (sh / 270.f);
-		float x = -pos.x * 0.15f; x = std::fmod(x, w); if (x > 0) x -= w;
-		quad(bgHillFar.get(), x, sh * 0.5f - h - 8.f, w, h);
-		quad(bgHillFar.get(), x + w, sh * 0.5f - h - 8.f, w, h);
-	}
-	if (bgHillNear) {
-		const float w = sw * 1.2f, h = 96.f * (sh / 270.f);
-		float x = -pos.x * 0.35f; x = std::fmod(x, w); if (x > 0) x -= w;
-		quad(bgHillNear.get(), x, sh * 0.5f - h, w, h);
-		quad(bgHillNear.get(), x + w, sh * 0.5f - h, w, h);
-	}
-
-	DrawMazeWalls(gd, deltaTime);
+	// hills: sit on the bottom edge of the screen, far at 0.08, near at 0.18 of the camera's speed
+	const auto hill = [&](sdlgf::Texture* t, float widthScale, float texH, float parallax, float lift) {
+		if (!t) return;
+		const float w = sw * widthScale, h = texH * (sh / 270.f);
+		float off = std::fmod(-pos.x * parallax, w); if (off > 0.f) off -= w;
+		const float x = off - sw * 0.5f, y = sh * 0.5f - h - lift;
+		for (int i = 0; i < 3; ++i) quad(t, x + w * i, y, w, h);
+	};
+	hill(bgHillFar.get(), 1.35f, 72.f, 0.08f, 8.f);
+	hill(bgHillNear.get(), 1.2f, 96.f, 0.18f, 0.f);
 }
 
 void Demo::SecretPuzzleScene::DrawMazeWalls(sdlgf::GraphicsDevice* gd, unsigned long long deltaTime)
@@ -416,7 +414,7 @@ void Demo::SecretPuzzleScene::DrawMazeWalls(sdlgf::GraphicsDevice* gd, unsigned 
 		const float wave = 0.5f + 0.5f * std::sin(t * 2.4f - (a.x + a.y) * 0.035f);
 		const float d = std::hypot(cx - std::get<0>(p), cy - std::get<1>(p));
 		const float near = (std::max)(0.f, 1.f - d / 220.f);
-		const float alpha = (0.16f + 0.55f * wave * wave) * (0.55f + 0.45f * near);
+		const float alpha = (0.10f + 0.62f * wave * wave * wave) * (0.55f + 0.45f * near);
 		const auto a8 = static_cast<std::uint32_t>((std::min)(1.f, alpha) * 255.f);
 		const sdlgf::Color fill = (a8 << 24) | 0x0058C8FFu;          // translucent XP blue
 		const sdlgf::Color edge = (((std::min)(255u, a8 + 70u)) << 24) | 0x00BFF0FFu;

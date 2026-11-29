@@ -404,6 +404,7 @@ void Demo::WorldSceneBase::DrawUI(unsigned long long deltaTime) {
 		}
 
 		QuestManager::GetInstance()->Draw(gd, &this->uiCamera, deltaTime);
+		DrawQuestPointers(gd, deltaTime);
 
 		if (fullMapOpen) {
 			const auto closeKey = SettingsManager::GetInstance()->GetKeybindDisplayName("OPEN_MAP");
@@ -449,6 +450,30 @@ void Demo::WorldSceneBase::DrawUI(unsigned long long deltaTime) {
 #endif
 		gd->EndDraw();
 	}
+}
+
+void Demo::WorldSceneBase::DrawQuestPointers(sdlgf::GraphicsDevice* gd, unsigned long long deltaTime) {
+	if (!player) return;
+	auto* qm = QuestManager::GetInstance();
+	std::vector<QuestPointerHUD::Target> targets;
+	for (auto& npc : mapNPCs) {
+		auto marker = npc->GetQuestMarker();
+		if (!marker) continue;
+		const std::string questId = marker->GetQuestId();
+		if (qm->GetQuestState(questId) != QuestState::Active || !qm->IsReadyToTurnIn(questId)) continue;
+		const auto* info = qm->GetQuestInfo(questId);
+		QuestPointerHUD::Target t;
+		t.questId = questId;
+		t.npcName = (info && !info->turnInNpc.empty()) ? info->turnInNpc : Tr(L"the quest giver");
+		t.worldX = npc->GetWorldX();
+		t.worldY = npc->GetWorldY();
+		targets.push_back(std::move(t));
+	}
+	const bool visible = qm->IsVisible() && !fullMapOpen && !currentConversation && !isTransitioning &&
+						 !IsSubsceneModalActive() && !PopupManager::GetInstance()->IsActive() &&
+						 !(inventoryMenu && inventoryMenu->IsOpen());
+	questPointerHUD.Draw(gd, &uiCamera, camera, static_cast<float>(game->GetVirtualWidth()), static_cast<float>(game->GetVirtualHeight()),
+						 player->GetWorldX(), player->GetWorldY(), targets, visible, font, deltaTime);
 }
 
 void Demo::WorldSceneBase::OpenChestWithDialog(std::shared_ptr<TreasureChestNPC>& chest) {

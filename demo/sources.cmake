@@ -103,6 +103,7 @@ set(SDLGF_DEMO_SOURCES
     systems/Player.cpp
     systems/ProjectileSystem.cpp
     systems/QuestManager.cpp
+    systems/QuestPointerHUD.cpp
     systems/ScreenFX.cpp
     systems/ScreenTransition.cpp
     systems/SaveGameState.cpp

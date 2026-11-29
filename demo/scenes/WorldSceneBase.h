@@ -17,6 +17,7 @@
 #include "MapView.h"
 #include "WorldOverview.h"
 #include "TextIconButton.h"
+#include "QuestPointerHUD.h"
 
 namespace Demo {
 	class WorldSceneBase : public sdlgf::IScene, public sdlgf::ISaveable {
@@ -75,6 +76,9 @@ namespace Demo {
 		std::wstring chapterTitle = L"Unnamed";
 		std::wstring chapterSubtitle = L"< No Subtitle >";
 		std::shared_ptr<ChapterTitleUI> chapterTitleUI;
+		// Edge pointer to the NPC a finished quest has to be turned in to (see DrawQuestPointers)
+		QuestPointerHUD questPointerHUD;
+		void DrawQuestPointers(sdlgf::GraphicsDevice* gd, unsigned long long deltaTime);
 		std::shared_ptr<IConversation> currentConversation;
 		std::shared_ptr<INPC> activeNPC = nullptr;
 		std::vector<std::shared_ptr<NPC>> mapNPCs;

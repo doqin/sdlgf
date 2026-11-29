@@ -81,6 +81,24 @@ void Demo::SecretPuzzleScene::OnInit()
 		DrawBackground(gd, deltaTime);
 	};
 
+	// The Root's puzzles: Simon + minefield seal gate 1, Tower of Hanoi seals gate 2.
+	puzzles.SetShowText([this](const std::wstring& speaker, const std::vector<std::wstring>& lines) {
+		auto [sw, sh] = camera.GetScreenResolution();
+		currentConversation = std::make_shared<IConversation>(std::make_shared<sdlgf::FontSprite>(font), sw, sh);
+		for (const auto& line : lines) {
+			currentConversation->AddLine({ .name = speaker, .content = line, .voiceClip = std::optional<std::string>("bleep20") });
+		}
+	});
+	puzzles.SetNotify([this](const std::wstring& message) {
+		if (popUpMessage) popUpMessage->ShowMessage(message, 4.0f);
+	});
+	puzzles.Init(game, game->GetGraphicsDevice(), &camera, &this->uiCamera, player, transformManager, colliderManager, font);
+	mazeWalls = map->GetAreas("maze_walls");
+	bgSky = game->GetGraphicsDevice()->GetAssets().GetTexture(L"assets/secretbg_sky.png");
+	bgHillFar = game->GetGraphicsDevice()->GetAssets().GetTexture(L"assets/secretbg_hill_far.png");
+	bgHillNear = game->GetGraphicsDevice()->GetAssets().GetTexture(L"assets/secretbg_hill_near.png");
+	bgClouds = game->GetGraphicsDevice()->GetAssets().GetTexture(L"assets/secretbg_clouds.png");
+
 	auto spawnSecret = [&](float x, float y, std::string id, std::vector<std::string> types, bool isRand, bool isGlobal) {
 		std::string bgm = (id == "sec_miniboss_01") ? "bgm_boss" : "battle_loop";
 
@@ -211,6 +229,10 @@ void Demo::SecretPuzzleScene::OnInit()
 
 void Demo::SecretPuzzleScene::OnUpdate(unsigned long long deltaTime)
 {
+	puzzles.Update(deltaTime, !currentConversation && !isTransitioning && !isGamePaused
+		&& !PopupManager::GetInstance()->IsActive()
+		&& !(inventoryMenu && inventoryMenu->IsOpen())
+		&& game->GetSceneManager()->GetCurrentScene() == this);
 	if (cupidNPC) {
 		cupidNPC->Update(deltaTime);
 		if (!currentConversation && cupidNPC->CanInteract() && sdlgf::InputManager::GetInstance()->KeyPress(SettingsManager::GetInstance()->GetKeybind("INTERACT"))) {
@@ -221,11 +243,13 @@ void Demo::SecretPuzzleScene::OnUpdate(unsigned long long deltaTime)
 
 void Demo::SecretPuzzleScene::OnDrawWorld(std::vector<DepthNode>& depthNodes, unsigned long long deltaTime)
 {
+	puzzles.Collect([&](float y, std::function<void()> draw) { AddDepthNode(depthNodes, y, std::move(draw)); }, camera, deltaTime);
 	if (cupidNPC) AddDepthNode(depthNodes, cupidNPC->GetWorldY(), [&, deltaTime]() { cupidNPC->Draw(camera, deltaTime); });
 }
 
 void Demo::SecretPuzzleScene::OnDrawUI(unsigned long long deltaTime)
 {
+	puzzles.DrawUI(&this->uiCamera, deltaTime);
 	if (cupidNPC && cupidNPC->GetPhase() != Demo::CupidNPC::Phase::Defeated) cupidNPC->DrawUI(&this->uiCamera, deltaTime);
 }
 
@@ -310,6 +334,7 @@ void Demo::SecretPuzzleScene::OnGenerateSaveData(nlohmann::json& outData)
 		{"questGiven", questGiven }
 	};
 	if (cupidNPC) outData["cupidNPC"] = { {"phase", static_cast<int>(cupidNPC->GetPhase())} };
+	puzzles.Save(outData);
 }
 
 void Demo::SecretPuzzleScene::OnRestoreSaveData(const nlohmann::json& inData)
@@ -320,6 +345,7 @@ void Demo::SecretPuzzleScene::OnRestoreSaveData(const nlohmann::json& inData)
 		questRestoredFromSave = true;
 	}
 
+	puzzles.Restore(inData);
 	if (inData.contains("cupidNPC") && cupidNPC) {
 		cupidNPC->SetPhase(static_cast<CupidNPC::Phase>(inData["cupidNPC"].value("phase", 0)));
 	}
@@ -327,34 +353,79 @@ void Demo::SecretPuzzleScene::OnRestoreSaveData(const nlohmann::json& inData)
 
 void Demo::SecretPuzzleScene::DrawBackground(sdlgf::GraphicsDevice* gd, unsigned long long deltaTime)
 {
-	auto [screenWidth, screenHeight] = camera.GetScreenResolution();
-	gd->DrawRectangle(0.0f, 0.0f, static_cast<float>(screenWidth), static_cast<float>(screenHeight), 0xFF403353, true);
-	const int spacingX = 32;
-	const int spacingY = 32;
-	const float segmentLength = 16.0f;
-	const float amplitude = 12.0f;
-	const float frequency = 0.05f;
-	const sdlgf::Color gridColor = 0xFF9cdb43;
-	static float waveTime = 0.0f;
-	waveTime += static_cast<float>(deltaTime) * 0.002f;
-	while (waveTime > 6.2831853f) {
-		waveTime -= 6.2831853f;
-	}
+	// Bliss: a blue sky that barely moves, far and near hills that slide at different rates, and clouds that
+	// drift on their own. Everything is drawn in UI space with the virtual resolution, so it fills any window.
+	const float sw = static_cast<float>(game->GetVirtualWidth());
+	const float sh = static_cast<float>(game->GetVirtualHeight());
+	const auto pos = camera.GetPosition();
+	bgScrollX += static_cast<float>(deltaTime) * 0.012f;
+	const auto quad = [&](sdlgf::Texture* t, float x, float y, float w, float h) {
+		if (t) gd->DrawTexturedQuad(t, sdlgf::Mat4::Identity(), x, y, w, h, 0.f, 0.f, 1.f, 1.f, 0xFFFFFFFF);
+	};
 
-	for (int y = 0; y <= screenHeight; y += spacingY) {
-		gd->DrawLine(0.0f, static_cast<float>(y), static_cast<float>(screenWidth), static_cast<float>(y), gridColor);
-	}
+	// sky: cover the screen, stretched (the gradient is smooth so this never shows)
+	quad(bgSky.get(), -sw * 0.5f, -sh * 0.5f, sw * 2.f, sh * 2.f);
 
-	for (int x = 0; x <= screenWidth; x += spacingX) {
-		float prevY = 0.0f;
-		float prevX = static_cast<float>(x) + std::sinf(waveTime) * amplitude;
-		for (float y = segmentLength; y <= static_cast<float>(screenHeight); y += segmentLength) {
-			float offsetX = static_cast<float>(x) + std::sinf((y * frequency) + waveTime) * amplitude;
-			gd->DrawLine(prevX, prevY, offsetX, y, gridColor);
-			prevX = offsetX;
-			prevY = y;
+	// clouds: parallax 0.25, wrapped horizontally
+	if (bgClouds) {
+		static const struct { float x, y, w, h, u0, v0, u1, v1, speed; } CLOUD[4] = {
+			{ 40.f,   -170.f, 96.f, 40.f, 0.f, 0.f, 1.f, 40.f / 138.f, 7.f },
+			{ 460.f,  -150.f, 64.f, 28.f, 0.f, 40.f / 138.f, 1.f, 68.f / 138.f, 4.f },
+			{ 250.f,  -40.f, 128.f, 48.f, 0.f, 68.f / 138.f, 1.f, 116.f / 138.f, 10.f },
+			{ 640.f,  -190.f, 48.f, 22.f, 0.f, 116.f / 138.f, 1.f, 1.f, 5.f },
+		};
+		const float span = sw + 320.f;
+		for (const auto& c : CLOUD) {
+			float x = c.x - pos.x * 0.25f + bgScrollX * c.speed * 6.f;
+			x = std::fmod(x + 160.f, span); if (x < 0) x += span; x -= 160.f;
+			gd->DrawTexturedQuad(bgClouds.get(), sdlgf::Mat4::Identity(), x, c.y - pos.y * 0.10f, c.w, c.h,
+				c.u0, c.v0, c.u1, c.v1, 0xFFFFFFFF);
 		}
 	}
+
+	// hills: far at 0.15, near at 0.35, both pinned near the bottom of the screen
+	if (bgHillFar) {
+		const float w = sw * 1.35f, h = 72.f * (sh / 270.f);
+		float x = -pos.x * 0.15f; x = std::fmod(x, w); if (x > 0) x -= w;
+		quad(bgHillFar.get(), x, sh * 0.5f - h - 8.f, w, h);
+		quad(bgHillFar.get(), x + w, sh * 0.5f - h - 8.f, w, h);
+	}
+	if (bgHillNear) {
+		const float w = sw * 1.2f, h = 96.f * (sh / 270.f);
+		float x = -pos.x * 0.35f; x = std::fmod(x, w); if (x > 0) x -= w;
+		quad(bgHillNear.get(), x, sh * 0.5f - h, w, h);
+		quad(bgHillNear.get(), x + w, sh * 0.5f - h, w, h);
+	}
+
+	DrawMazeWalls(gd, deltaTime);
+}
+
+void Demo::SecretPuzzleScene::DrawMazeWalls(sdlgf::GraphicsDevice* gd, unsigned long long deltaTime)
+{
+	// The maze's collision is invisible in the game; here every wall pulses so the labryinth flickers into view.
+	// Each wall's phase depends on its position, so the maze reads as a wave rolling through it rather than
+	// every wall flashing together. Pieces close to the player also stay a little brighter.
+	if (mazeWalls.empty()) return;
+	static float t = 0.f;
+	t += static_cast<float>(deltaTime) * 0.001f;
+	const auto p = player->GetWorldPosition();
+	const float zoom = camera.GetZoom();
+	gd->SetAlphaBlending(true);
+	for (const auto& a : mazeWalls) {
+		const float cx = a.x + a.width * 0.5f, cy = a.y + a.height * 0.5f;
+		const float wave = 0.5f + 0.5f * std::sin(t * 2.4f - (a.x + a.y) * 0.035f);
+		const float d = std::hypot(cx - std::get<0>(p), cy - std::get<1>(p));
+		const float near = (std::max)(0.f, 1.f - d / 220.f);
+		const float alpha = (0.16f + 0.55f * wave * wave) * (0.55f + 0.45f * near);
+		const auto a8 = static_cast<std::uint32_t>((std::min)(1.f, alpha) * 255.f);
+		const sdlgf::Color fill = (a8 << 24) | 0x0058C8FFu;          // translucent XP blue
+		const sdlgf::Color edge = (((std::min)(255u, a8 + 70u)) << 24) | 0x00BFF0FFu;
+		gd->DrawRectangle(camera, a.x, a.y, a.width, a.height, fill, true);
+		gd->DrawRectangle(camera, a.x, a.y, a.width, a.height, edge, false);
+		// a bright scan line near the top edge sells the "screen" look
+		gd->DrawRectangle(camera, a.x, a.y + 1.f, a.width, (std::max)(1.f, 2.f * zoom), (((std::min)(255u, a8 + 90u)) << 24) | 0x00FFFFFFu, true);
+	}
+	gd->SetAlphaBlending(false);
 }
 
 void Demo::SecretPuzzleScene::GiveTestItems()

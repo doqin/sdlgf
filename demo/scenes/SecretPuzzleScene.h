@@ -1,6 +1,7 @@
 ﻿#pragma once
 #include "WorldSceneBase.h"
 #include "CupidNPC.h"
+#include "SecretPuzzles.h"
 
 namespace Demo {
 	class SecretPuzzleScene : public WorldSceneBase {
@@ -10,6 +11,11 @@ namespace Demo {
 		bool questGiven = false;
 
 		std::shared_ptr<CupidNPC> cupidNPC;
+		SecretPuzzles puzzles;
+		std::shared_ptr<sdlgf::Texture> bgSky, bgHillFar, bgHillNear, bgClouds;
+		float bgScrollX = 0.f, bgScrollY = 0.f;
+		std::vector<sdlgf::Map::ObjectArea> mazeWalls;
+		void DrawMazeWalls(sdlgf::GraphicsDevice* gd, unsigned long long deltaTime);
 
 		void StartCupidConversation();
 		void StartCupidBattle();
@@ -29,5 +35,6 @@ namespace Demo {
 		void OnGenerateSaveData(nlohmann::json& outData) override;
 		void OnRestoreSaveData(const nlohmann::json& inData) override;
 		void DrawBackground(sdlgf::GraphicsDevice* gd, unsigned long long deltaTime) override;
+		bool IsSubsceneModalActive() const override { return false; }
 	};
 }

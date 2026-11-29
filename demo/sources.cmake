@@ -91,6 +91,7 @@ set(SDLGF_DEMO_SOURCES
     systems/AssetManifest.cpp
     systems/AuthTerminal.cpp
     systems/CacheBasement.cpp
+    systems/SecretPuzzles.cpp
     systems/Debug.cpp
     systems/CardFlightFX.cpp
     systems/CardImpactFX.cpp

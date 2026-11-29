@@ -3,6 +3,7 @@
 #include "AuthTerminal.h"
 #include "TrojanNPC.h"
 #include "SketchyGuyNPC.h"
+#include "CacheBasement.h"
 #include "PackOpeningScene.h"
 
 namespace Demo {
@@ -10,6 +11,8 @@ namespace Demo {
 		std::shared_ptr<AuthTerminal> authTerminal;
 		std::shared_ptr<TrojanNPC> trojanNPC;
 		std::shared_ptr<SketchyGuyNPC> sketchyGuy;
+		// Puzzle wing south of the lower hall (see CacheBasement.h)
+		CacheBasement cacheBasement;
 		std::string authPassword;
 		bool authTerminalSolved = false;
 
@@ -41,7 +44,7 @@ namespace Demo {
 	protected:
 		void OnInit() override;
 		void OnUpdate(unsigned long long deltaTime) override;
-		bool IsSubsceneModalActive() const override { return authTerminal && authTerminal->IsMenuOpen(); }
+		bool IsSubsceneModalActive() const override { return (authTerminal && authTerminal->IsMenuOpen()) || cacheBasement.IsModalActive(); }
 		void OnDrawWorld(std::vector<DepthNode>& depthNodes, unsigned long long deltaTime) override;
 		void OnDrawUI(unsigned long long deltaTime) override;
 		void OnGenerateSaveData(nlohmann::json& outData) override;

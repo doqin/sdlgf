@@ -90,6 +90,7 @@ set(SDLGF_DEMO_SOURCES
     scenes/WorldSceneBase.cpp
     systems/AssetManifest.cpp
     systems/AuthTerminal.cpp
+    systems/CacheBasement.cpp
     systems/Debug.cpp
     systems/CardFlightFX.cpp
     systems/CardImpactFX.cpp

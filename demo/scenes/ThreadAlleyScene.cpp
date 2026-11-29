@@ -18,6 +18,7 @@
 #include "MapBattleScene.h"
 #include "CustomBattleScene.h"
 #include "SketchyGuyGlobalData.h"
+#include "CacheBasement.h"
 #include "CardCatalog.h"
 #include "Debug.h"
 #include "imgui.h"
@@ -182,6 +183,34 @@ void Demo::ThreadAlleyScene::OnInit()
 		treasureChests.back()->Init(game->GetGraphicsDevice(), &camera, player, colliderManager, font, drawBuffer);
 	}
 
+	// The Cache Basement: a puzzle wing south of the lower hall. Everything below is appended after the
+	// existing chests / save points, because their save slots are indexed by creation order.
+	cacheBasement.SetShowText([this](const std::wstring& speaker, const std::vector<std::wstring>& lines) {
+		auto [sw, sh] = camera.GetScreenResolution();
+		currentConversation = std::make_shared<IConversation>(std::make_shared<sdlgf::FontSprite>(font), sw, sh);
+		for (const auto& line : lines) {
+			currentConversation->AddLine({ .name = speaker, .content = line, .voiceClip = std::optional<std::string>("bleep20") });
+		}
+	});
+	cacheBasement.SetNotify([this](const std::wstring& message) {
+		if (popUpMessage) popUpMessage->ShowMessage(message, 4.0f);
+	});
+	cacheBasement.Init(game, game->GetGraphicsDevice(), &camera, &this->uiCamera, player, transformManager, colliderManager, font);
+
+	savePoints.push_back(std::make_shared<SavePoint>(transformManager, CacheBasement::VAULT_SAVE_X, CacheBasement::VAULT_SAVE_Y));
+	savePoints.back()->Init(game->GetGraphicsDevice(), &camera, player, colliderManager, saveManager, font, drawBuffer);
+	savePoints.back()->SetVisible(true);
+	healingPoints.push_back(std::make_shared<HealingPoint>(transformManager, CacheBasement::VAULT_HEAL_X, CacheBasement::VAULT_HEAL_Y));
+	healingPoints.back()->Init(game->GetGraphicsDevice(), &camera, player, colliderManager, font, drawBuffer);
+	healingPoints.back()->SetVisible(true);
+
+	treasureChests.push_back(std::make_shared<TreasureChestNPC>(transformManager, CacheBasement::VAULT_CHEST_A_X, CacheBasement::VAULT_CHEST_A_Y,
+		std::vector<ChestReward>{ ChestReward::Item(5, 2), ChestReward::Item(4, 2), ChestReward::Card("TwinStrikeCard") }, false));
+	treasureChests.back()->Init(game->GetGraphicsDevice(), &camera, player, colliderManager, font, drawBuffer);
+	treasureChests.push_back(std::make_shared<TreasureChestNPC>(transformManager, CacheBasement::VAULT_CHEST_B_X, CacheBasement::VAULT_CHEST_B_Y,
+		std::vector<ChestReward>{ ChestReward::Card("PoisonCard"), ChestReward::Card("VulnerableCard"), ChestReward::Card("CleaveCard") }, true));
+	treasureChests.back()->Init(game->GetGraphicsDevice(), &camera, player, colliderManager, font, drawBuffer);
+
 	auto bgDraw = [this](sdlgf::GraphicsDevice* gd, unsigned long long deltaTime) {
 		DrawCheckerBackground(gd, deltaTime);
 	};
@@ -287,6 +316,13 @@ void Demo::ThreadAlleyScene::OnUpdate(unsigned long long deltaTime)
 	}
 	terminalMenuOpen = authTerminal && authTerminal->IsMenuOpen();
 
+	// Cache Basement puzzles. Same input gate as the NPC interactions below.
+	cacheBasement.Update(deltaTime, !currentConversation && !terminalMenuOpen && !isTransitioning
+		&& !fullMapOpen && !travelMapOpen
+		&& !PopupManager::GetInstance()->IsActive()
+		&& !(inventoryMenu && inventoryMenu->IsOpen())
+		&& game->GetSceneManager()->GetCurrentScene() == this);
+
 	if (trojanNPC) {
 		trojanNPC->Update(deltaTime);
 		if (!currentConversation && !terminalMenuOpen && trojanNPC->CanInteract()
@@ -313,6 +349,7 @@ void Demo::ThreadAlleyScene::OnDrawWorld(std::vector<DepthNode>& depthNodes, uns
 	if (authTerminal) AddDepthNode(depthNodes, authTerminal->GetWorldY(), [&, deltaTime]() { authTerminal->Draw(camera, deltaTime); });
 	if (trojanNPC) AddDepthNode(depthNodes, trojanNPC->GetWorldY(), [&, deltaTime]() { trojanNPC->Draw(camera, deltaTime); });
 	if (sketchyGuy) AddDepthNode(depthNodes, sketchyGuy->GetWorldY(), [&, deltaTime]() { sketchyGuy->Draw(camera, deltaTime); });
+	cacheBasement.Collect([&](float y, std::function<void()> draw) { AddDepthNode(depthNodes, y, std::move(draw)); }, camera, deltaTime);
 }
 
 void Demo::ThreadAlleyScene::OnDrawUI(unsigned long long deltaTime)
@@ -320,6 +357,7 @@ void Demo::ThreadAlleyScene::OnDrawUI(unsigned long long deltaTime)
 	if (trojanNPC && trojanNPC->GetPhase() != Demo::TrojanNPC::Phase::Defeated) trojanNPC->DrawUI(&this->uiCamera, deltaTime);
 	if (sketchyGuy) sketchyGuy->DrawUI(&this->uiCamera, deltaTime);
 	if (authTerminal) authTerminal->DrawUI(&this->uiCamera, deltaTime);
+	cacheBasement.DrawUI(&this->uiCamera, deltaTime);
 }
 
 std::string Demo::ThreadAlleyScene::GetSaveID() const
@@ -334,10 +372,12 @@ void Demo::ThreadAlleyScene::OnGenerateSaveData(nlohmann::json& outData)
 		{"solved", authTerminalSolved}
 	};
 	if (trojanNPC) outData["trojanNPC"] = { {"phase", static_cast<int>(trojanNPC->GetPhase())} };
+	cacheBasement.Save(outData);
 }
 
 void Demo::ThreadAlleyScene::OnRestoreSaveData(const nlohmann::json& inData)
 {
+	cacheBasement.Restore(inData);
 	if (inData.contains("authTerminal")) {
 		authPassword = inData["authTerminal"].value("password", authPassword);
 		authTerminalSolved = inData["authTerminal"].value("solved", false);

@@ -27,6 +27,14 @@
 void Demo::ThreadAlleyScene::OnInit()
 {
 	InitCore(-544.5f, 128.5f, L"./assets/ThreadAlley.tmx");
+	{
+		auto& assets = game->GetGraphicsDevice()->GetAssets();
+		bgSky = assets.GetTexture(L"assets/tabg_sky.png");
+		bgCityA = assets.GetTexture(L"assets/tabg_city_a.png");
+		bgCityB = assets.GetTexture(L"assets/tabg_city_b.png");
+		bgPylonA = assets.GetTexture(L"assets/tabg_pylon_a.png");
+		bgPylonB = assets.GetTexture(L"assets/tabg_pylon_b.png");
+	}
 	SetChapterTitle(Tr(L"CHAPTER II: THREAD ALLEY"), Tr(L"< Data Transit Zone >"));
 
 	RegisterPortalLayer("trigger_p");
@@ -217,7 +225,7 @@ void Demo::ThreadAlleyScene::OnInit()
 	treasureChests.back()->Init(game->GetGraphicsDevice(), &camera, player, colliderManager, font, drawBuffer);
 
 	auto bgDraw = [this](sdlgf::GraphicsDevice* gd, unsigned long long deltaTime) {
-		DrawCheckerBackground(gd, deltaTime);
+		DrawNightBackground(gd, deltaTime);
 	};
 
 	auto spawnThreadAlley = [&](float x, float y, std::string id, std::vector<std::string> types, bool isRand, bool isGlobal) {
@@ -479,7 +487,7 @@ void Demo::ThreadAlleyScene::StartTrojanBattle()
 			std::map<std::string, int>{ { "TrojanEnemy", 100 } });
 		battleScene->SetCustomBGM("battle_boss");
 		battleScene->SetCustomBackgroundDraw([this](sdlgf::GraphicsDevice* gd, unsigned long long dt) {
-			DrawCheckerBackground(gd, dt);
+			DrawNightBackground(gd, dt);
 		});
 		battleScene->SetOnVictoryCallback([this]() {
 			this->commandBuffer->PushCommand(std::make_shared<sdlgf::CustomCommand>([this](std::function<void()> markFinished) {
@@ -549,94 +557,79 @@ void Demo::ThreadAlleyScene::StartSketchyGuyInteraction()
 		sketchyGuy->GetBuyPromptTitle(), sketchyGuy->GetBuyPromptText(cost), buttons);
 }
 
-void Demo::ThreadAlleyScene::DrawCheckerBackground(sdlgf::GraphicsDevice* gd, unsigned long long deltaTime)
+void Demo::ThreadAlleyScene::DrawNightBackground(sdlgf::GraphicsDevice* gd, unsigned long long deltaTime)
 {
-	auto [screenWidth, screenHeight] = uiCamera.GetScreenResolution();
-	const float w = static_cast<float>(screenWidth);
-	const float h = static_cast<float>(screenHeight);
-	// Same camera as the tiles so both always share one coordinate space; oversized so no edge
-	// can expose the clear colour.
-	gd->DrawRectangle(uiCamera, -w, -h, w * 2.f, h * 2.f, 0xFF403353, true);
-
-	const float SQUARE_SIZE = 128.0f;
-	const float BASE_SCROLL_SPEED = 30.0f;
-	const float BLINK_PERIOD = 2000.0f;
-	const float ANIMATION_DURATION = 800.0f;
-	const int PADDING = 6;
-
-	bgBaseScrollX += (BASE_SCROLL_SPEED * deltaTime) / 1000.0f;
-	bgBaseScrollY += (BASE_SCROLL_SPEED * deltaTime) / 1000.0f;
-
-	if (bgBaseScrollX >= 2.0f * SQUARE_SIZE) bgBaseScrollX -= 2.0f * SQUARE_SIZE;
-	if (bgBaseScrollY >= 2.0f * SQUARE_SIZE) bgBaseScrollY -= 2.0f * SQUARE_SIZE;
-
-	bgPeriodTimer += deltaTime;
-	if (bgPeriodTimer >= BLINK_PERIOD) {
-		bgPeriodTimer = std::fmod(bgPeriodTimer, BLINK_PERIOD);
-		bgAnimPhase = (bgAnimPhase + 1) % 2;
-		bgEaseProgress = bgPeriodTimer / ANIMATION_DURATION;
-	}
-
-	float blinkFactor = 0.0f;
-	if (bgPeriodTimer < 200.0f) {
-		blinkFactor = 1.0f - (bgPeriodTimer / 200.0f);
-	}
-
-	if (bgEaseProgress < 1.0f) {
-		bgEaseProgress += deltaTime / ANIMATION_DURATION;
-		if (bgEaseProgress > 1.0f) bgEaseProgress = 1.0f;
-	}
-
-	auto easeInOut = [](float t) {
-		return t < 0.5f ? 2.0f * t * t : -1.0f + (4.0f - 2.0f * t) * t;
+	// A dusk sky over a far data-centre city and a line of transmission pylons whose cables carry travelling data pulses.
+	// The world phase renders into the fixed 960x720 virtual texture, so the matrix is just "origin at the screen centre"
+	// (the UI camera is sized to the window and must not be used here). Every layer is drawn at 3x on one pixel grid.
+	const float sw = static_cast<float>(game->GetVirtualWidth());
+	const float sh = static_cast<float>(game->GetVirtualHeight());
+	const auto pos = camera.GetPosition();
+	const sdlgf::Mat4 ui = sdlgf::Mat4::Translation(sw * 0.5f, sh * 0.5f, 0.f);
+	bgTime += static_cast<float>(deltaTime) * 0.001f;
+	const auto snap = [](float v) { return std::floor(v / 3.f) * 3.f; };
+	const auto quad = [&](sdlgf::Texture* t, float x, float y, float w, float h, sdlgf::Color c = 0xFFFFFFFF) {
+		if (t) gd->DrawTexturedQuad(t, ui, x, y, w, h, 0.f, 0.f, 1.f, 1.f, c);
 	};
+	const auto fade = [](float mix) { return static_cast<uint32_t>(std::clamp(mix, 0.f, 1.f) * 255.f) << 24 | 0x00FFFFFF; };
 
-	float easedValue = easeInOut(bgEaseProgress) * SQUARE_SIZE;
+	quad(bgSky.get(), -sw * 0.5f, -sh * 0.5f, sw, sh);
 
-	if (bgAnimPhase == 1) {
-		bgOddRowShift = -easedValue;
-		bgEvenRowShift = -easedValue;
+	// a 320 px (art) wide layer, tiled three times, scrolled by a fraction of the camera
+	const auto layerOffset = [&](float parallax) {
+		float off = snap(std::fmod(-pos.x * parallax, 960.f)); if (off > 0.f) off -= 960.f;
+		return off - sw * 0.5f;
+	};
+	{	// city: windows swap and the roof beacons blink, cross-faded
+		const float x = layerOffset(0.04f), h = 56.f * 3.f, y = sh * 0.5f - h;
+		const float mix = 0.5f + 0.5f * std::sin(bgTime * 0.9f);
+		for (int i = 0; i < 3; ++i) { quad(bgCityA.get(), x + 960.f * i, y, 960.f, h); quad(bgCityB.get(), x + 960.f * i, y, 960.f, h, fade(mix)); }
 	}
-	else {
-		bgOddRowShift = -SQUARE_SIZE - easedValue;
-		bgEvenRowShift = -SQUARE_SIZE - easedValue;
+	const float px = layerOffset(0.10f), pyH = 168.f * 3.f, pyY = sh * 0.5f - pyH;
+	{	// pylons: beacons on/off
+		const float mix = std::sin(bgTime * 2.2f) > 0.f ? 1.f : 0.f;
+		for (int i = 0; i < 3; ++i) { quad(bgPylonA.get(), px + 960.f * i, pyY, 960.f, pyH); quad(bgPylonB.get(), px + 960.f * i, pyY, 960.f, pyH, fade(1.f - mix)); }
 	}
 
-	int cols = (int)std::ceil(screenWidth / SQUARE_SIZE) + PADDING * 2;
-	int rows = (int)std::ceil(screenHeight / SQUARE_SIZE) + PADDING * 2;
-
-	gd->SetAlphaBlending(true);
-	for (int row = -PADDING; row < rows; ++row) {
-		for (int col = -PADDING; col < cols; ++col) {
-			float x = col * SQUARE_SIZE + bgBaseScrollX;
-			float y = row * SQUARE_SIZE + bgBaseScrollY;
-
-			if (row % 2 != 0) {
-				y += bgOddRowShift;
+	// data pulses: bright packets sliding along the three cables of every span (the cable curve is the one baked into the
+	// texture: arms at y 34/50/66 + 4, sag 14/12/10, spans of 160 art px starting at tower + arm half length)
+	{
+		static const struct { float armY, half, sag, speed, dir; sdlgf::Color color; } CABLE[3] = {
+			{ 34.f, 12.f, 14.f, 0.22f,  1.f, 0xFF6EF0FF },
+			{ 50.f, 15.f, 12.f, 0.30f, -1.f, 0xFFFF6EC8 },
+			{ 66.f, 15.f, 10.f, 0.17f,  1.f, 0xFFFFDC6E },
+		};
+		const float spanArt = 160.f;
+		for (int c = 0; c < 3; ++c) {
+			const auto& cb = CABLE[c];
+			const float len = spanArt - 2.f * cb.half;
+			for (int k = -1; k < 6; ++k) {                    // spans cover the 3 tiled textures, plus the one wrapping in from the left
+				for (int n = 0; n < 2; ++n) {                   // up to two packets per span, not in every span
+					const unsigned seed = static_cast<unsigned>(c * 131 + (k + 1) * 17 + n * 53);
+					if ((seed * 2654435761u >> 7) % 3 == 0) continue;
+					const float phase = static_cast<float>((seed * 40503u) % 1000) / 1000.f;
+					float u = std::fmod(bgTime * cb.speed + phase, 1.f);
+					if (cb.dir < 0.f) u = 1.f - u;
+					for (int tail = 0; tail < 4; ++tail) {
+						float ut = u - cb.dir * tail * 0.018f;
+						if (ut < 0.f || ut > 1.f) continue;
+						const float ax = 80.f + cb.half + ut * len + spanArt * k;
+						const float ay = cb.armY + 4.f + cb.sag * 4.f * ut * (1.f - ut);
+						const float a = tail == 0 ? 1.f : (0.55f - 0.15f * tail);
+						sdlgf::Color col = (cb.color & 0x00FFFFFF) | (static_cast<uint32_t>(a * 255.f) << 24);
+						const float sx = snap(px + ax * 3.f) + sw * 0.5f, sy = snap(pyY + ay * 3.f) + sh * 0.5f;
+						if (sx < -8.f || sx > sw + 8.f) continue;
+						gd->SetAlphaBlending(true);
+						gd->DrawRectangle(sx, sy - 3.f, tail == 0 ? 6.f : 3.f, tail == 0 ? 6.f : 3.f, col, true);
+						gd->SetAlphaBlending(false);
+					}
+				}
 			}
-			else {
-				x += bgEvenRowShift;
-			}
-
-			bool isColor1 = (col + row) % 2 == 0;
-			sdlgf::Color baseColor = isColor1 ? bgBaseColor1 : bgBaseColor2;
-
-			if (blinkFactor > 0.0f) {
-				int a = (baseColor >> 24) & 0xFF;
-				int r = ((baseColor >> 16) & 0xFF) + (int)((((bgBlinkColor >> 16) & 0xFF) - ((baseColor >> 16) & 0xFF)) * blinkFactor);
-				int g = ((baseColor >> 8) & 0xFF) + (int)((((bgBlinkColor >> 8) & 0xFF) - ((baseColor >> 8) & 0xFF)) * blinkFactor);
-				int b = (baseColor & 0xFF) + (int)((((bgBlinkColor & 0xFF) - (baseColor & 0xFF)) * blinkFactor));
-
-				baseColor = COLOR_ARGB(a, r, g, b);
-			}
-
-			gd->DrawRectangle(uiCamera, x, y, SQUARE_SIZE, SQUARE_SIZE, baseColor, true);
 		}
 	}
-	gd->SetAlphaBlending(false);
 }
 
 void Demo::ThreadAlleyScene::DrawBackground(sdlgf::GraphicsDevice* gd, unsigned long long deltaTime)
 {
-	DrawCheckerBackground(gd, deltaTime);
+	DrawNightBackground(gd, deltaTime);
 }

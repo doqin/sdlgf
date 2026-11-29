@@ -16,18 +16,11 @@ namespace Demo {
 		std::string authPassword;
 		bool authTerminalSolved = false;
 
-		float bgBaseScrollX = 0;
-		float bgBaseScrollY = 0;
-		float bgPeriodTimer = 0;
-		float bgEaseProgress = 0;
-		float bgOddRowShift = 0;
-		float bgEvenRowShift = 0;
-		int bgAnimPhase = 0;
-		sdlgf::Color bgBlinkColor = COLOR_XRGB(80, 80, 80);
-		sdlgf::Color bgBaseColor1 = COLOR_ARGB(0, 20, 20, 20);
-		sdlgf::Color bgBaseColor2 = 0xFF793a80;
+		// Night background: dusk sky, far city, power-line pylons with travelling data pulses
+		std::shared_ptr<sdlgf::Texture> bgSky, bgCityA, bgCityB, bgPylonA, bgPylonB;
+		float bgTime = 0.f;   // seconds
 
-		void DrawCheckerBackground(sdlgf::GraphicsDevice* gd, unsigned long long deltaTime);
+		void DrawNightBackground(sdlgf::GraphicsDevice* gd, unsigned long long deltaTime);
 		void StartTrojanConversation();
 		void StartTrojanBattle();
 		// After the Trojan's lines, points the player at the token terminal until it's cracked.

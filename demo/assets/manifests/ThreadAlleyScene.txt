@@ -20,3 +20,8 @@ assets/crawler-Sheet.png
 assets/puzzleprops.png
 assets/puzzletiles.png
 assets/puzzledeco.png
+assets/tabg_sky.png
+assets/tabg_city_a.png
+assets/tabg_city_b.png
+assets/tabg_pylon_a.png
+assets/tabg_pylon_b.png

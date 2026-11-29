@@ -106,6 +106,8 @@ namespace Demo {
 		void Update(unsigned long long deltaTime);
 		void Draw(unsigned long long deltaTime);
 		void SetFollowCamera(bool followCamera);
+		// The sprint-zoom multiplier currently applied on top of the scene's base camera zoom (1 = none).
+		float GetCameraZoomScale() const { return cameraZoomScale; }
 		float GetVelocity() const;
 		float SetVelocity(float velocity);
 		bool TakeDamage(float damage, bool ignoreArmor = false) override;

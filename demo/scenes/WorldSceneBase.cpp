@@ -769,7 +769,7 @@ void Demo::WorldSceneBase::GenerateSaveData(nlohmann::json& outData) {
 	outData["camera"] = {
 		{"x", pos.x},
 		{"y", pos.y},
-		{"zoom", camera.GetZoom()}};
+		{"zoom", camera.GetZoom() / player->GetCameraZoomScale()}};   // the scene's base zoom, without the transient sprint zoom
 	outData["hasSeenChapterIntro"] = hasSeenChapterIntro;
 	mapView.Save(outData["mapFog"]);
 
@@ -794,7 +794,8 @@ void Demo::WorldSceneBase::GenerateSaveData(nlohmann::json& outData) {
 void Demo::WorldSceneBase::RestoreSaveData(const nlohmann::json& inData) {
 	player->RestoreSaveData(inData["player"]);
 	camera.SetPosition(inData["camera"]["x"], inData["camera"]["y"]);
-	camera.SetZoom(inData["camera"]["zoom"]);
+	// The zoom is deliberately not restored: the scene sets its own base zoom in InitCore, and older saves hold a
+	// zoom that already includes the sprint multiplier, which would shrink the view a little more on every reload.
 	hasSeenChapterIntro = inData.value("hasSeenChapterIntro", false);
 	if (inData.contains("mapFog")) mapView.Restore(inData["mapFog"]);
 

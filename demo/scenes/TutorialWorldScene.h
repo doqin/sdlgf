@@ -20,6 +20,8 @@ namespace Demo {
 		void DrawBackground(sdlgf::GraphicsDevice* gd, unsigned long long deltaTime) override;
 
 	private:
+		std::shared_ptr<sdlgf::Texture> bgSky, bgClouds, bgFarA, bgFarB, bgNearA, bgNearB;
+		float bgTime = 0.f;   // seconds, drives the cloud drift, LED blink and data streams
 		bool spamBossDefeated = false;
 		std::shared_ptr<SpamNPC> spamNPC;
 		void StartSpamConversation();

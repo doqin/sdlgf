@@ -20,6 +20,15 @@
 void Demo::TutorialWorldScene::OnInit()
 {
 	InitCore(248, 184, L"./assets/tutorial.tmx");
+	{
+		auto& assets = game->GetGraphicsDevice()->GetAssets();
+		bgSky = assets.GetTexture(L"assets/tutbg_sky.png");
+		bgClouds = assets.GetTexture(L"assets/tutbg_clouds.png");
+		bgFarA = assets.GetTexture(L"assets/tutbg_far_a.png");
+		bgFarB = assets.GetTexture(L"assets/tutbg_far_b.png");
+		bgNearA = assets.GetTexture(L"assets/tutbg_near_a.png");
+		bgNearB = assets.GetTexture(L"assets/tutbg_near_b.png");
+	}
 
 	SetChapterTitle(Tr(L"CHAPTER I: CLOUD CANOPY"), Tr(L"< System Initialized >"));
 	RegisterPortalLayer("trigger_p");
@@ -350,36 +359,76 @@ std::string Demo::TutorialWorldScene::GetSaveID() const
 
 void Demo::TutorialWorldScene::DrawBackground(sdlgf::GraphicsDevice* gd, unsigned long long deltaTime)
 {
-	auto [screenWidth, screenHeight] = camera.GetScreenResolution();
+	// Night over a data centre: an indigo sky with a teal horizon, slow clouds, two skylines of server racks whose
+	// LEDs blink (each skyline is two textures with different LEDs lit, cross-faded), and data streams rising to the cloud.
+	// Drawn through the UI camera (origin = screen centre), so y = +sh/2 is the bottom edge of the screen.
+	const float sw = static_cast<float>(game->GetVirtualWidth());
+	const float sh = static_cast<float>(game->GetVirtualHeight());
+	const auto pos = camera.GetPosition();
+	// The world phase renders into the fixed 960x720 virtual texture, so the UI camera (sized to the window and
+	// zoomed to the letterbox scale for the UI phase) must not be used here: centre the origin on the virtual screen.
+	const sdlgf::Mat4 ui = sdlgf::Mat4::Translation(sw * 0.5f, sh * 0.5f, 0.f);
+	bgTime += static_cast<float>(deltaTime) * 0.001f;
+	const auto quad = [&](sdlgf::Texture* t, float x, float y, float w, float h, float u0 = 0.f, float v0 = 0.f, float u1 = 1.f, float v1 = 1.f, sdlgf::Color c = 0xFFFFFFFF) {
+		if (t) gd->DrawTexturedQuad(t, ui, x, y, w, h, u0, v0, u1, v1, c);
+	};
 
-	gd->DrawRectangle(0.0f, 0.0f, static_cast<float>(screenWidth), static_cast<float>(screenHeight), 0xFF403353, true);
+	// every layer is drawn at 3x (1 art pixel = 3 screen pixels) so sky, clouds and racks share one pixel grid
+	const auto snap = [](float v) { return std::floor(v / 3.f) * 3.f; };
+	quad(bgSky.get(), -sw * 0.5f, -sh * 0.5f, sw, sh);
 
-	const int spacingX = 32;
-	const int spacingY = 32;
-	const float segmentLength = 16.0f;
-	const float amplitude = 12.0f;
-	const float frequency = 0.05f;
-	const sdlgf::Color gridColor = 0xFF9cdb43;
-	static float waveTime = 0.0f;
-	waveTime += static_cast<float>(deltaTime) * 0.002f;
-	while (waveTime > 6.2831853f) {
-		waveTime -= 6.2831853f;
-	}
-
-	for (int y = 0; y <= screenHeight; y += spacingY) {
-		gd->DrawLine(0.0f, static_cast<float>(y), static_cast<float>(screenWidth), static_cast<float>(y), gridColor);
-	}
-
-	for (int x = 0; x <= screenWidth; x += spacingX) {
-		float prevY = 0.0f;
-		float prevX = static_cast<float>(x) + std::sinf(waveTime) * amplitude;
-		for (float y = segmentLength; y <= static_cast<float>(screenHeight); y += segmentLength) {
-			float offsetX = static_cast<float>(x) + std::sinf((y * frequency) + waveTime) * amplitude;
-			gd->DrawLine(prevX, prevY, offsetX, y, gridColor);
-			prevX = offsetX;
-			prevY = y;
+	// two big clouds (sheet 128x88: A = rows 0..48, B = rows 48..88), a few px/s
+	if (bgClouds) {
+		static const struct { float x, y, w, h, v0, v1, speed; } CLOUD[3] = {
+			{ -300.f, -250.f, 384.f, 144.f, 0.f / 88.f, 48.f / 88.f, 3.f },
+			{  160.f, -150.f, 288.f, 120.f, 48.f / 88.f, 88.f / 88.f, 2.f },
+			{ -420.f,  -60.f, 288.f, 120.f, 48.f / 88.f, 88.f / 88.f, 4.f },
+		};
+		for (const auto& c : CLOUD) {
+			const float span = sw + 2.f * c.w;
+			float x = c.x - pos.x * 0.03f + bgTime * c.speed + sw * 0.5f + c.w;
+			x = std::fmod(x, span); if (x < 0.f) x += span;
+			x -= sw * 0.5f + c.w;
+			quad(bgClouds.get(), snap(x), snap(c.y - pos.y * 0.02f), c.w, c.h, 0.f, c.v0, 1.f, c.v1);
 		}
 	}
+
+	// data streams: bright packets climbing out of the racks toward the clouds, fading into the sky
+	{
+		auto lerp = [](int a, int b, float t) { return static_cast<int>(a + (b - a) * t); };
+		const float baseY = sh * 0.5f - 200.f, topY = -sh * 0.5f + 40.f;
+		for (int i = 0; i < 14; ++i) {
+			const float h = static_cast<float>((i * 7919) % 1000) / 1000.f;
+			const float speed = 38.f + 50.f * h;
+			const float travel = baseY - topY;
+			float run = std::fmod(bgTime * speed + h * travel * 3.f, travel);
+			const float x = std::fmod(-pos.x * 0.05f + (i * 71.f + h * 40.f), sw);
+			const float sx = (x < 0.f ? x + sw : x) - sw * 0.5f;
+			for (int k = 0; k < 4; ++k) {                         // head + 3 trailing dots
+				const float y = baseY - run + k * 9.f;
+				if (y > baseY) continue;
+				const float fade = std::clamp((y - topY) / 140.f, 0.f, 1.f) * (1.f - k * 0.27f);
+				const sdlgf::Color col = 0xFF000000 | (lerp(18, 110, fade) << 16) | (lerp(26, 235, fade) << 8) | lerp(70, 255, fade);
+				gd->DrawRectangle(snap(sx) + sw * 0.5f, snap(y) + sh * 0.5f, 3.f, k == 0 ? 6.f : 3.f, col, true);
+			}
+		}
+	}
+
+	// rack skylines, 320 px wide textures drawn at 3x so one copy spans the screen exactly
+	const auto skyline = [&](sdlgf::Texture* a, sdlgf::Texture* b, float texH, float parallax, float blinkSpeed, float phase) {
+		if (!a) return;
+		const float w = 960.f, h = texH * 3.f;
+		float off = snap(std::fmod(-pos.x * parallax, w)); if (off > 0.f) off -= w;
+		const float x = off - sw * 0.5f, y = sh * 0.5f - h;
+		const float mix = 0.5f + 0.5f * std::sin(bgTime * blinkSpeed + phase);
+		const auto alpha = static_cast<uint32_t>(mix * 255.f) << 24 | 0x00FFFFFF;
+		for (int i = 0; i < 3; ++i) {
+			quad(a, x + w * i, y, w, h);
+			quad(b, x + w * i, y, w, h, 0.f, 0.f, 1.f, 1.f, alpha);
+		}
+	};
+	skyline(bgFarA.get(), bgFarB.get(), 64.f, 0.04f, 0.7f, 1.3f);
+	skyline(bgNearA.get(), bgNearB.get(), 88.f, 0.10f, 1.9f, 0.f);
 }
 
 void Demo::TutorialWorldScene::GiveTestItems()

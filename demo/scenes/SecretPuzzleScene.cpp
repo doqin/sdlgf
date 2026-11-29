@@ -360,7 +360,9 @@ void Demo::SecretPuzzleScene::DrawBackground(sdlgf::GraphicsDevice* gd, unsigned
 	const float sw = static_cast<float>(game->GetVirtualWidth());
 	const float sh = static_cast<float>(game->GetVirtualHeight());
 	const auto pos = camera.GetPosition();
-	const sdlgf::Mat4 ui = uiCamera.GetTransformMatrix();
+	// The world phase renders into the fixed 960x720 virtual texture, so the UI camera (sized to the window and
+	// zoomed to the letterbox scale for the UI phase) must not be used here: centre the origin on the virtual screen.
+	const sdlgf::Mat4 ui = sdlgf::Mat4::Translation(sw * 0.5f, sh * 0.5f, 0.f);
 	bgScrollX += static_cast<float>(deltaTime) * 0.001f;          // seconds
 	const auto quad = [&](sdlgf::Texture* t, float x, float y, float w, float h, float u0 = 0.f, float v0 = 0.f, float u1 = 1.f, float v1 = 1.f) {
 		if (t) gd->DrawTexturedQuad(t, ui, x, y, w, h, u0, v0, u1, v1, 0xFFFFFFFF);

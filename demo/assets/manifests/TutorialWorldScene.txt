@@ -5,6 +5,8 @@ assets/tutorial.png
 assets/bossmatrix.png
 assets/threadalley.png
 assets/lab.png
+assets/puzzledeco.png
+assets/clouddeco.png
 assets/popup-borders.png
 assets/ui.png
 assets/items.png
@@ -20,3 +22,9 @@ assets/minion-Sheet.png
 assets/computerbug-Sheet.png
 assets/random-Sheet.png
 assets/spam-Sheet.png
+assets/tutbg_sky.png
+assets/tutbg_clouds.png
+assets/tutbg_far_a.png
+assets/tutbg_far_b.png
+assets/tutbg_near_a.png
+assets/tutbg_near_b.png

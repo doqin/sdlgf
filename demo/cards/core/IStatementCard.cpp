@@ -4,6 +4,160 @@
 #include "LocalizationManager.h"
 #include "CardContainer.h"
 #include "IBlockCard.h"
+#include <SDL3/SDL.h>
+#include <algorithm>
+#include <cmath>
+#include <vector>
+namespace {
+	// Hover tooltip layout: a column of lines inside a gold-framed dark panel.
+	namespace CardTip {
+		constexpr RECT FRAME_SRC = { 128, 128, 160, 160 };  // stepped_gold, popup-borders.png
+		constexpr RECT FILL_SRC = { 0, 0, 32, 32 };         // basic_blackwhite, tinted
+		constexpr sdlgf::Color DESC_FILL = 0xFF14141F;
+		constexpr sdlgf::Color STATUS_FILL = 0xFF14233A;
+		constexpr sdlgf::Color COLOR_TEXT = 0xFFF4F0DC;
+		constexpr sdlgf::Color COLOR_LABEL = 0xFF9C98A8;
+		constexpr sdlgf::Color COLOR_GOLD = 0xFFFFD700;
+		constexpr sdlgf::Color COLOR_STATUS = 0xFF6FE3F0;
+		constexpr sdlgf::Color COLOR_WARN = 0xFFFF9A4D;
+		constexpr sdlgf::Color COLOR_SHADOW = 0xBF000000;
+		constexpr sdlgf::Color COLOR_RULE = 0x55FFD700;
+		constexpr float MAX_TEXT_W = 260.f;  // unscaled font pixels; long text wraps here
+		constexpr float MIN_W = 200.f;
+		constexpr float FRAME_SCALE = 2.f;
+		constexpr float FILL_INSET = 6.f;
+		constexpr float SHADOW = 2.f;
+		constexpr float SLIDE = 10.f;       // px the panels travel while appearing
+		constexpr float SHOW_MS = 170.f;
+		constexpr float HIDE_MS = 110.f;
+		constexpr float PAD_X = 18.f;
+		constexpr float PAD_Y = 14.f;
+		constexpr float LINE_GAP = 4.f;
+		constexpr float RULE_H = 14.f;
+		constexpr float LABEL_GAP = 8.f;
+		constexpr float GAP = 8.f;  // between card and panel, and between the two panels
+
+		// Scales the colour's own alpha (shadow and rule colours carry one) by the fade.
+		sdlgf::Color Fade(sdlgf::Color c, float a) {
+			const auto alpha = static_cast<unsigned>((c >> 24) & 0xFF);
+			const auto out = static_cast<unsigned>(std::lround(static_cast<float>(alpha) * (std::max)(0.f, (std::min)(1.f, a))));
+			return (out << 24) | (c & 0x00FFFFFF);
+		}
+
+		enum class Kind { Text, Stat, Rule };
+		struct Line {
+			Kind kind;
+			std::wstring text;   // Text: the paragraph. Stat: the value.
+			std::wstring label;  // Stat only
+			sdlgf::Color labelColor = COLOR_LABEL;
+			sdlgf::Color color = COLOR_TEXT;
+		};
+		struct Layout {
+			float w = 0.f;
+			float h = 0.f;
+			std::vector<float> y;       // per line, relative to the panel's top
+			std::vector<float> labelW;  // Stat lines: label width
+		};
+
+		// The font trims trailing spaces from widths, so "Cost: " is measured and drawn as "Cost:".
+		std::wstring Trimmed(std::wstring s) {
+			while (!s.empty() && s.back() == L' ') s.pop_back();
+			return s;
+		}
+
+		Layout Measure(sdlgf::FontSprite& font, const std::vector<Line>& lines, float maxW) {
+			Layout out;
+			if (lines.empty()) return out;
+			out.y.assign(lines.size(), 0.f);
+			out.labelW.assign(lines.size(), 0.f);
+			float contentW = 0.f;
+			float y = 0.f;
+			bool first = true;
+			for (size_t i = 0; i < lines.size(); ++i) {
+				const Line& l = lines[i];
+				float h = 0.f;
+				if (l.kind == Kind::Rule) {
+					h = RULE_H;
+				}
+				else if (!l.text.empty() || !l.label.empty()) {
+					if (l.kind == Kind::Stat) {
+						font.SetMaxWidth(0.f);
+						font.SetText(Trimmed(l.label));
+						out.labelW[i] = static_cast<float>(font.GetWidth());
+						font.SetText(l.text);
+						contentW = (std::max)(contentW, out.labelW[i] + LABEL_GAP + static_cast<float>(font.GetWidth()));
+					}
+					else {
+						font.SetMaxWidth(maxW);
+						font.SetText(l.text);
+						contentW = (std::max)(contentW, static_cast<float>(font.GetWidth()));
+					}
+					h = static_cast<float>(font.GetHeight());
+				}
+				else {
+					continue;
+				}
+				// Rules carry their own spacing; text lines breathe against each other.
+				if (!first && l.kind != Kind::Rule && lines[i - 1].kind != Kind::Rule) y += LINE_GAP;
+				out.y[i] = y;
+				y += h;
+				first = false;
+			}
+			out.w = (std::max)(MIN_W, contentW + PAD_X * 2.f);
+			out.h = y + PAD_Y * 2.f;
+			return out;
+		}
+
+		void DrawPanel(sdlgf::GraphicsDevice* gd, sdlgf::Camera& camera, sdlgf::FontSprite& font,
+			sdlgf::NineSliceSprite& frame, sdlgf::NineSliceSprite& fill, const Layout& lay,
+			const std::vector<Line>& lines, float x, float y, sdlgf::Color fillTint, float a, unsigned long long dt) {
+			// The frame sprite paints its centre too, so it goes first and the tinted fill sits inside it.
+			frame.SetColor(Fade(0xFFFFFFFF, a));
+			frame.SetTargetSize(lay.w, lay.h);
+			frame.SetPosition(x, y);
+			frame.Begin(); frame.Draw(camera, dt); frame.End();
+			fill.SetColor(Fade(fillTint, a));
+			fill.SetTargetSize(lay.w - FILL_INSET * 2.f, lay.h - FILL_INSET * 2.f);
+			fill.SetPosition(x + FILL_INSET, y + FILL_INSET);
+			fill.Begin(); fill.Draw(camera, dt); fill.End();
+
+			font.Begin();
+			font.SetScale(1.f, 1.f);
+			font.SetOutline(false);
+			auto put = [&](const std::wstring& t, float px, float py, sdlgf::Color c) {
+				font.SetText(t);
+				font.SetColor(Fade(COLOR_SHADOW, a));
+				font.SetPosition(px + SHADOW, py + SHADOW);
+				font.Draw(camera, dt);
+				font.SetColor(Fade(c, a));
+				font.SetPosition(px, py);
+				font.Draw(camera, dt);
+			};
+			for (size_t i = 0; i < lines.size(); ++i) {
+				const Line& l = lines[i];
+				const float lx = x + PAD_X;
+				const float ly = y + PAD_Y + lay.y[i];
+				if (l.kind == Kind::Rule) {
+					gd->SetAlphaBlending(true);
+					gd->DrawRectangle(camera, lx, ly + std::floor(RULE_H / 2.f), lay.w - PAD_X * 2.f, 2.f, Fade(COLOR_RULE, a), true);
+					continue;
+				}
+				if (l.text.empty() && l.label.empty()) continue;
+				if (l.kind == Kind::Stat) {
+					font.SetMaxWidth(0.f);
+					put(Trimmed(l.label), lx, ly, l.labelColor);
+					put(l.text, lx + lay.labelW[i] + LABEL_GAP, ly, l.color);
+				}
+				else {
+					font.SetMaxWidth(MAX_TEXT_W);
+					put(l.text, lx, ly, l.color);
+				}
+			}
+			font.End();
+		}
+	}
+}
+
 int Demo::IStatementCard::GetStatusCoverPanelWidth() const
 {
 	int contentWidth = 0;
@@ -159,6 +313,7 @@ void Demo::IStatementCard::DrawCardFace(unsigned long long deltaTime)
 void Demo::IStatementCard::Draw(unsigned long long deltaTime) {
 	// A ghost of the card is flying (see CardFlightFX); the card itself waits where it was.
 	if (flightHidden) {
+		tipT = 0.f;
 		IDraggable::Draw(deltaTime);
 		return;
 	}
@@ -213,98 +368,134 @@ void Demo::IStatementCard::Draw(unsigned long long deltaTime) {
 		descFontSprite->End();
 	}
 
-	if (trigger && trigger->IsHovering(deltaTime)) {
-		if (!descFont) {
-			descFont = graphicsDevice->GetAssets().GetFont(Demo::kMainFontName, Demo::kMainFontSize);
-			descFontSprite = std::make_shared<sdlgf::FontSprite>(descFont);
-		}
-		if (!statusFontSprite) {
-			statusFontSprite = std::make_shared<sdlgf::FontSprite>(descFont);
-		}
-		// The lock overlay shares this sprite and leaves its own colour and outline behind, so
-		// re-apply the tooltip's styling every frame instead of only on first creation.
-		descFontSprite->SetColor(0xFF000000);
-		descFontSprite->SetOutline(false);
-		// Long descriptions wrap instead of running off the screen.
-		constexpr float TOOLTIP_MAX_WIDTH = 280.f;
-		descFontSprite->SetMaxWidth(TOOLTIP_MAX_WIDTH);
-		std::wstring desc = GetDescription();
-		size_t cost = GetCost();
-		std::wstring inputs = GetInputsDescription();
+	// A card being dragged shows no tooltip: it would trail behind the cursor over the board.
+	if (IsDragging()) {
+		tipT = 0.f;
+		tipData.reset();
+	}
+	else {
+		DrawTooltip(trigger && trigger->IsHovering(deltaTime), deltaTime);
+	}
+}
 
-		std::wstring text = desc + L"\n" + Tr(L"Cost: ") + std::to_wstring(cost) + L"\n" + Tr(L"Inputs: ") + inputs;
+struct Demo::IStatementCard::TipData {
+	std::vector<CardTip::Line> descLines;
+	std::vector<CardTip::Line> statusLines;
+};
+
+void Demo::IStatementCard::DrawTooltip(bool hovering, unsigned long long deltaTime)
+{
+	using namespace CardTip;
+	// Timed from SDL ticks, not the frame delta, so the fade runs at a steady speed however
+	// many times a frame the scene draws.
+	const unsigned long long now = SDL_GetTicks();
+	float dtMs = (tipTick == 0 || now - tipTick > 100) ? 16.f : static_cast<float>(now - tipTick);
+	tipTick = now;
+
+	tipT = sdlgf::MoveToward(tipT, hovering ? 1.f : 0.f, dtMs / (hovering ? SHOW_MS : HIDE_MS));
+	if (!hovering && tipT <= 0.f) {
+		tipData.reset();
+		return;
+	}
+
+	if (hovering) {
+		if (!tipFontSprite) {
+			tipFontSprite = std::make_shared<sdlgf::FontSprite>(
+				graphicsDevice->GetAssets().GetFont(Demo::kMainFontName, Demo::kMainFontSize));
+			auto tex = graphicsDevice->GetAssets().GetTexture(L"assets/popup-borders.png");
+			tipFrameSprite = std::make_shared<sdlgf::NineSliceSprite>(tex, FRAME_SRC, 6, 6, 6, 6);
+			tipFrameSprite->SetScale(FRAME_SCALE);
+			tipFillSprite = std::make_shared<sdlgf::NineSliceSprite>(tex, FILL_SRC, 2, 2, 2, 2);
+			tipFillSprite->SetScale(FRAME_SCALE);
+		}
+		if (!tipData) tipData = std::make_shared<TipData>();
+		auto& descLines = tipData->descLines;
+		auto& statusLines = tipData->statusLines;
+		descLines.clear();
+		statusLines.clear();
+
+		descLines.push_back({ Kind::Text, GetDescription(), L"", COLOR_TEXT, COLOR_TEXT });
+		descLines.push_back({ Kind::Rule });
+		descLines.push_back({ Kind::Stat, std::to_wstring(GetCost()), Tr(L"Cost: "), COLOR_LABEL, COLOR_GOLD });
+		descLines.push_back({ Kind::Stat, GetInputsDescription(), Tr(L"Inputs: "), COLOR_LABEL, COLOR_TEXT });
 		if (HasLimitedUses()) {
-			text += L"\n" + Tr(L"Uses: ") + std::to_wstring(GetRemainingUses()) + L"/" + std::to_wstring(GetMaxUses());
+			descLines.push_back({ Kind::Stat, std::to_wstring(GetRemainingUses()) + L"/" + std::to_wstring(GetMaxUses()),
+				Tr(L"Uses: "), COLOR_LABEL, COLOR_TEXT });
 		}
 		if (!IsPersistent()) {
-			text += L"\n" + Tr(L"Non-persistent: leaves the program at end of turn.");
+			descLines.push_back({ Kind::Rule });
+			descLines.push_back({ Kind::Text, Tr(L"Non-persistent: leaves the program at end of turn."), L"", COLOR_WARN, COLOR_WARN });
 		}
-		descFontSprite->SetText(std::move(text));
 
-		// Status effects get their own tab under the description, so the card's text stays
+		// Status effects get their own panel beside the description, so the card's text stays
 		// short and the explanations read as a separate glossary.
-		std::wstring statusText;
-		for (const auto& effect : GetAppliedStatusEffects()) {
-			ModifierInfo info = GetModifierInfo(effect.type);
-			statusText += L"\n" + info.name + L": " + info.description + L"\n" + GetModifierStackingInfo(effect.stacksValue);
-		}
-		const bool hasStatusTab = !statusText.empty();
-		if (hasStatusTab) {
-			statusFontSprite->SetColor(0xFF000000);
-			statusFontSprite->SetOutline(false);
-			statusFontSprite->SetMaxWidth(TOOLTIP_MAX_WIDTH);
-			statusFontSprite->SetText(Tr(L"STATUS EFFECTS") + statusText);
-		}
-
-		if (auto manager = GetDraggableManager().lock()) {
-			// The command is queued now and executed when the manager flushes its draw buffer.
-			// If the card dies in between - pile-view cards are destroyed when that menu closes -
-			// a captured raw 'this' would dangle, so gate the body on a weak reference.
-			std::weak_ptr<sdlgf::IGameObject> self = weak_from_this();
-			auto cmd = std::make_shared<sdlgf::CustomCommand>([this, self, deltaTime, hasStatusTab](std::function<void()> markFinished) {
-				if (self.expired()) {
-					markFinished();
-					return;
-				}
-				float textWidth = static_cast<float>(descFontSprite->GetWidth());
-				float textHeight = static_cast<float>(descFontSprite->GetHeight());
-
-				float textX = GetWorldX();
-				float textY = GetWorldY() + static_cast<float>(GetHeight()) + 4.f;
-				float padding = 4.f;
-
-				graphicsDevice->DrawRectangle(*camera, textX - padding, textY - padding,
-					textWidth + padding * 2, textHeight + padding * 2, 0xFFE0E0E0, true);
-				graphicsDevice->DrawRectangle(*camera, textX - padding, textY - padding,
-					textWidth + padding * 2, textHeight + padding * 2, 0xFF000000, false);
-
-				descFontSprite->Begin();
-				descFontSprite->SetPosition(textX, textY);
-				descFontSprite->Draw(*camera, deltaTime);
-				descFontSprite->End();
-
-				// The status tab sits to the right of the description box, top-aligned with it and
-				// tinted so it reads as its own panel.
-				if (hasStatusTab) {
-					const float statusW = static_cast<float>(statusFontSprite->GetWidth());
-					const float statusH = static_cast<float>(statusFontSprite->GetHeight());
-					const float statusX = textX + textWidth + padding * 2 + 4.f;
-
-					graphicsDevice->DrawRectangle(*camera, statusX - padding, textY - padding,
-						statusW + padding * 2, statusH + padding * 2, 0xFFC9DAF0, true);
-					graphicsDevice->DrawRectangle(*camera, statusX - padding, textY - padding,
-						statusW + padding * 2, statusH + padding * 2, 0xFF000000, false);
-
-					statusFontSprite->Begin();
-					statusFontSprite->SetPosition(statusX, textY);
-					statusFontSprite->Draw(*camera, deltaTime);
-					statusFontSprite->End();
-				}
-				markFinished();
-				});
-			manager->QueueDraw(cmd);
+		const auto effects = GetAppliedStatusEffects();
+		if (!effects.empty()) {
+			statusLines.push_back({ Kind::Text, Tr(L"STATUS EFFECTS"), L"", COLOR_GOLD, COLOR_GOLD });
+			for (const auto& effect : effects) {
+				const ModifierInfo info = GetModifierInfo(effect.type);
+				statusLines.push_back({ Kind::Rule });
+				statusLines.push_back({ Kind::Text, info.name, L"", COLOR_STATUS, COLOR_STATUS });
+				statusLines.push_back({ Kind::Text, info.description, L"", COLOR_TEXT, COLOR_TEXT });
+				statusLines.push_back({ Kind::Text, GetModifierStackingInfo(effect.stacksValue), L"", COLOR_LABEL, COLOR_LABEL });
+			}
 		}
 	}
+	if (!tipData || !tipFontSprite) return;
+
+	auto manager = GetDraggableManager().lock();
+	if (!manager) return;
+
+	// Appear: rise into place while fading in. Disappear: the same, backwards.
+	const float slide = (1.f - sdlgf::ease::OutCubic(tipT)) * SLIDE;
+	const float alpha = sdlgf::ease::OutQuad(tipT);
+
+	// The command is queued now and executed when the manager flushes its draw buffer.
+	// If the card dies in between - pile-view cards are destroyed when that menu closes -
+	// a captured raw 'this' would dangle, so gate the body on a weak reference.
+	std::weak_ptr<sdlgf::IGameObject> self = weak_from_this();
+	auto data = tipData;
+	auto cmd = std::make_shared<sdlgf::CustomCommand>(
+		[this, self, deltaTime, data, slide, alpha](std::function<void()> markFinished) {
+		if (self.expired()) {
+			markFinished();
+			return;
+		}
+		const auto& descLines = data->descLines;
+		const auto& statusLines = data->statusLines;
+		const Layout descLayout = Measure(*tipFontSprite, descLines, MAX_TEXT_W);
+		const Layout statusLayout = Measure(*tipFontSprite, statusLines, MAX_TEXT_W);
+
+		// Visible world rectangle, so the panels never run off the screen.
+		const auto [resW, resH] = camera->GetScreenResolution();
+		const auto [viewL, viewT] = sdlgf::Utils::WindowToWorldCoords(*camera, 0.f, 0.f);
+		const auto [viewR, viewB] = sdlgf::Utils::WindowToWorldCoords(*camera, static_cast<float>(resW), static_cast<float>(resH));
+
+		const float cardX = GetWorldX();
+		const float cardY = GetWorldY();
+		const float cardH = static_cast<float>(GetHeight());
+
+		// Below the card, or above it when there is no room underneath. The slide always
+		// travels away from the card.
+		float panelX = cardX;
+		float panelY = cardY + cardH + GAP;
+		float dir = -1.f;
+		const float tallest = (std::max)(descLayout.h, statusLayout.h);
+		if (panelY + tallest > viewB) {
+			panelY = (std::max)(viewT, cardY - GAP - tallest);
+			dir = 1.f;
+		}
+		panelY += slide * dir;
+		const float totalW = descLayout.w + (statusLines.empty() ? 0.f : GAP + statusLayout.w);
+		panelX = (std::max)(viewL, (std::min)(panelX, viewR - totalW));
+
+		DrawPanel(graphicsDevice, *camera, *tipFontSprite, *tipFrameSprite, *tipFillSprite, descLayout, descLines, panelX, panelY, DESC_FILL, alpha, deltaTime);
+		if (!statusLines.empty()) {
+			DrawPanel(graphicsDevice, *camera, *tipFontSprite, *tipFrameSprite, *tipFillSprite, statusLayout, statusLines, panelX + descLayout.w + GAP, panelY, STATUS_FILL, alpha, deltaTime);
+		}
+		markFinished();
+		});
+	manager->QueueDraw(cmd);
 }
 
 bool Demo::IStatementCard::TryReclaim(std::weak_ptr<sdlgf::IGameObject> oldParent)

@@ -114,8 +114,17 @@ namespace Demo {
 		std::shared_ptr<sdlgf::Font> descFont;
 		std::shared_ptr<sdlgf::FontSprite> descFontSprite;
 
-		// The status-effect tab drawn under the description tooltip.
-		std::shared_ptr<sdlgf::FontSprite> statusFontSprite;
+		// Hover tooltip (description panel + status-effect panel): small crisp font and the
+		// gold stepped frame / tinted fill, built lazily on first hover.
+		std::shared_ptr<sdlgf::FontSprite> tipFontSprite;
+		std::shared_ptr<sdlgf::NineSliceSprite> tipFrameSprite;
+		std::shared_ptr<sdlgf::NineSliceSprite> tipFillSprite;
+		// Content kept from the last hover so the panels can fade out after the mouse leaves.
+		struct TipData;
+		std::shared_ptr<TipData> tipData;
+		float tipT = 0.f;                 // 0 hidden .. 1 fully shown
+		unsigned long long tipTick = 0;   // SDL ticks of the last tooltip update
+		void DrawTooltip(bool hovering, unsigned long long deltaTime);
 
 		// Cover panel drawn off the card's right edge, holding the non-persistent badge and one
 		// pip per use. Geometry below is in ui.png pixels; cards render at USES_COVER_SCALE.

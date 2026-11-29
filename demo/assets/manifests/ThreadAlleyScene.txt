@@ -19,3 +19,4 @@ assets/chestopened.png
 assets/crawler-Sheet.png
 assets/puzzleprops.png
 assets/puzzletiles.png
+assets/puzzledeco.png

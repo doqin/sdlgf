@@ -149,26 +149,39 @@ void Demo::IContainer::Draw(unsigned long long deltaTime)
 	size_t currentHeightOfChildren = GetHeightOfChildren();
 	size_t displayedHeightOfChildren = (maxHeight > 0) ? (std::min)(currentHeightOfChildren, maxHeight) : currentHeightOfChildren;
 
-	graphicsDevice->SetAlphaBlending(true);
-	graphicsDevice->DrawRectangle(
-		*camera,
-		GetWorldX(), 
-		GetWorldY() + dragAreaHeight, 
-		(std::max)(dragAreaWidth, GetMaxWidthOfChildren()), 
-		isHovered ? 2.0f * dragAreaHeight + displayedHeightOfChildren : dragAreaHeight + displayedHeightOfChildren,
-		0xAAE0E0E0,
-		true
-	);
-	graphicsDevice->DrawRectangle(
-		*camera,
-		GetWorldX(),
-		GetWorldY() + dragAreaHeight,
-		(std::max)(dragAreaWidth, GetMaxWidthOfChildren()),
-		isHovered ? 2.0f * dragAreaHeight + displayedHeightOfChildren : dragAreaHeight + displayedHeightOfChildren,
-		0xAA000000,
-		false
-	);
-	graphicsDevice->SetAlphaBlending(false);
+	if (drawBackground) {
+		graphicsDevice->SetAlphaBlending(true);
+		graphicsDevice->DrawRectangle(
+			*camera,
+			GetWorldX(), 
+			GetWorldY() + dragAreaHeight, 
+			(std::max)(dragAreaWidth, GetMaxWidthOfChildren()), 
+			isHovered ? 2.0f * dragAreaHeight + displayedHeightOfChildren : dragAreaHeight + displayedHeightOfChildren,
+			0xAAE0E0E0,
+			true
+		);
+		graphicsDevice->DrawRectangle(
+			*camera,
+			GetWorldX(),
+			GetWorldY() + dragAreaHeight,
+			(std::max)(dragAreaWidth, GetMaxWidthOfChildren()),
+			isHovered ? 2.0f * dragAreaHeight + displayedHeightOfChildren : dragAreaHeight + displayedHeightOfChildren,
+			0xAA000000,
+			false
+		);
+		graphicsDevice->SetAlphaBlending(false);
+	}
+	else if (isHovered && maxHeight > 0) {
+		// Drop-target highlight over the panel the owner drew.
+		const float hx = GetWorldX();
+		const float hy = GetWorldY() + dragAreaHeight;
+		const float hw = static_cast<float>(dragAreaWidth);
+		const float hh = static_cast<float>(maxHeight);
+		graphicsDevice->SetAlphaBlending(true);
+		graphicsDevice->DrawRectangle(*camera, hx, hy, hw, hh, COLOR_ARGB(26, 255, 215, 0), true);
+		graphicsDevice->SetAlphaBlending(false);
+		graphicsDevice->DrawRectangle(*camera, hx, hy, hw, hh, 0xFFFFD700, false);
+	}
 
 	if (maxHeight > 0) {
 		auto [worldX, worldY] = GetWorldPosition();

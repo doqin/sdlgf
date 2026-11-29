@@ -9,7 +9,13 @@
 #include "SettingsManager.h"
 #include "PopupManager.h"
 #include "LocalizationManager.h"
+#include "MenuPanel.h"
 namespace {
+	// Panel title bar sits this far below the top edge; the body starts at topEdge + 190.
+	constexpr float PANEL_TOP = 146.0f;
+	constexpr float PANEL_HEADER_H = 44.0f;
+	// Card containers sit this far inside their panel.
+	constexpr float DECK_INSET = 10.0f;
 	constexpr float RAW_ITEM_W = 23.0f;
 	constexpr float RAW_ITEM_H = 35.0f;
 	constexpr float RAW_BG_W = 192.0f;
@@ -33,7 +39,7 @@ namespace {
 	constexpr float INNER_ORBIT_RADIUS = 35.0f;
 
 	constexpr float ORBIT_START_ANGLE = -sdlgf::Pi / 2.0f;
-	constexpr sdlgf::Color ORBIT_RING_COLOR = COLOR_ARGB(90, 100, 100, 120);
+	constexpr sdlgf::Color ORBIT_RING_COLOR = COLOR_ARGB(120, 212, 160, 23);
 
 	bool IsHealOnlyItem(const Demo::ConsumableItem& item)
 	{
@@ -166,15 +172,17 @@ namespace Demo {
 
 		float deckContainerY = containerY - 35.0f;
 
-		deckContainer = std::make_shared<CardContainer>(transformManager, containerW, 40.0f, leftContainerX, deckContainerY);
+		deckContainer = std::make_shared<CardContainer>(transformManager, containerW - 2.0f * DECK_INSET, 40.0f, leftContainerX + DECK_INSET, deckContainerY);
 		deckContainer->Init(draggableManager, game->GetGraphicsDevice(), uiCamera);
 		deckContainer->SetMaxHeight(sh * 0.5f);
 		deckContainer->SetCulling(true);
+		deckContainer->SetDrawBackground(false);
 
-		inventoryContainer = std::make_shared<CardContainer>(transformManager, containerW, 40.0f, rightContainerX, deckContainerY);
+		inventoryContainer = std::make_shared<CardContainer>(transformManager, containerW - 2.0f * DECK_INSET, 40.0f, rightContainerX + DECK_INSET, deckContainerY);
 		inventoryContainer->Init(draggableManager, game->GetGraphicsDevice(), uiCamera);
 		inventoryContainer->SetMaxHeight(sh * 0.5f);
 		inventoryContainer->SetCulling(true);
+		inventoryContainer->SetDrawBackground(false);
 
 		uiPlayerTex = game->GetGraphicsDevice()->GetAssets().GetTexture(L"assets/uiter-Sheet.png");
 		uiPlayerSprite = std::make_shared<sdlgf::StaticSprite>(uiPlayerTex);
@@ -705,8 +713,8 @@ namespace Demo {
 		btnLeaveGame->SetLocalPosition(leaveX, bottomY - 80.0f);
 
 		float deckContainerY = containerY - 35.0f;
-		deckContainer->SetLocalPosition(leftContainerX, deckContainerY);
-		inventoryContainer->SetLocalPosition(rightContainerX, deckContainerY);
+		deckContainer->SetLocalPosition(leftContainerX + DECK_INSET, deckContainerY);
+		inventoryContainer->SetLocalPosition(rightContainerX + DECK_INSET, deckContainerY);
 
 		btnTabItems->Update(deltaTime);
 		btnTabDeck->Update(deltaTime);
@@ -961,21 +969,19 @@ namespace Demo {
 			float leftContainerX = -containerGap / 2.0f - containerW;
 			float rightContainerX = containerGap / 2.0f;
 
-			fontSprite->Begin();
-			fontSprite->SetScale(1.0f, 1.0f);
-			fontSprite->SetOutline(true, 0xFF000000, 3.f);
-			fontSprite->SetColor(0xFFFFFFFF);
-
-			fontSprite->SetText(Tr(L"Current Deck"));
-			float centerLeft = leftContainerX + containerW / 2.f;
-			fontSprite->SetPosition(centerLeft - fontSprite->GetWidth() / 2.f, topEdge + 150.0f);
-			fontSprite->Draw(*uiCamera, deltaTime);
-
-			fontSprite->SetText(Tr(L"Available Cards"));
-			float centerRight = rightContainerX + containerW / 2.f;
-			fontSprite->SetPosition(centerRight - fontSprite->GetWidth() / 2.f, topEdge + 150.0f);
-			fontSprite->Draw(*uiCamera, deltaTime);
-			fontSprite->End();
+			// Panels behind the two card containers; the containers only paint cards (and a drop highlight).
+			{
+				const float panelTop = topEdge + PANEL_TOP;
+				const float bodyBottom = topEdge + 190.0f + 5.0f + static_cast<float>(deckContainer->GetMaxHeight()) + 8.0f;
+				const float panelH = bodyBottom - panelTop;
+				int deckCount = 0, availCount = 0;
+				for (auto& c : deckContainer->GetChildren()) if (!c.expired()) deckCount++;
+				for (auto& c : inventoryContainer->GetChildren()) if (!c.expired()) availCount++;
+				MenuPanel::Draw(gd, *uiCamera, *fontSprite, leftContainerX, panelTop, containerW, panelH, PANEL_HEADER_H,
+					Tr(L"Current Deck"), std::to_wstring(deckCount), deltaTime);
+				MenuPanel::Draw(gd, *uiCamera, *fontSprite, rightContainerX, panelTop, containerW, panelH, PANEL_HEADER_H,
+					Tr(L"Available Cards"), std::to_wstring(availCount), deltaTime);
+			}
 
 			for (auto& b : { btnDeckPrev, btnDeckNext, btnDeckNew, btnDeckDelete, btnSortName, btnSortType, btnSortCost }) {
 				b->Draw(gd, deltaTime);
@@ -1006,28 +1012,11 @@ namespace Demo {
 			float centerLeft = leftContainerX + containerW / 2.f;
 			float centerRight = rightContainerX + containerW / 2.f;
 
-			// Header Texts
-			fontSprite->Begin();
-			fontSprite->SetScale(1.0f, 1.0f);
-			fontSprite->SetOutline(true, 0xFF000000, 3.f);
-			fontSprite->SetColor(0xFFFFFFFF);
-			fontSprite->SetText(Tr(L"Core Process"));
-			fontSprite->SetPosition(centerLeft - fontSprite->GetWidth() / 2.f, topEdge + 150.0f);
-			fontSprite->Draw(*uiCamera, deltaTime);
-			fontSprite->SetText(Tr(L"Equipment Orbit"));
-			fontSprite->SetPosition(centerRight - fontSprite->GetWidth() / 2.f, topEdge + 150.0f);
-			fontSprite->Draw(*uiCamera, deltaTime);
-			fontSprite->End();
-
-			// Panels
-			const sdlgf::Color PANEL_BG = COLOR_ARGB(230, 15, 15, 20);
-			const sdlgf::Color PANEL_BORDER = COLOR_ARGB(255, 100, 100, 120);
-			gd->SetAlphaBlending(true);
-			gd->DrawRectangle(*uiCamera, leftContainerX, containerY, containerW, gearContainerH, PANEL_BG, true);
-			gd->DrawRectangle(*uiCamera, rightContainerX, containerY, containerW, gearContainerH, PANEL_BG, true);
-			gd->SetAlphaBlending(false);
-			gd->DrawRectangle(*uiCamera, leftContainerX, containerY, containerW, gearContainerH, PANEL_BORDER, false);
-			gd->DrawRectangle(*uiCamera, rightContainerX, containerY, containerW, gearContainerH, PANEL_BORDER, false);
+			// Panels (title bar + gold frame)
+			const float panelTop = topEdge + PANEL_TOP;
+			const float panelH = containerY + gearContainerH - panelTop;
+			MenuPanel::Draw(gd, *uiCamera, *fontSprite, leftContainerX, panelTop, containerW, panelH, PANEL_HEADER_H, Tr(L"Core Process"), L"", deltaTime);
+			MenuPanel::Draw(gd, *uiCamera, *fontSprite, rightContainerX, panelTop, containerW, panelH, PANEL_HEADER_H, Tr(L"Equipment Orbit"), L"", deltaTime);
 
 			float pScale = 7.0f;
 			float pWidth = 18.0f * pScale;
@@ -1036,6 +1025,12 @@ namespace Demo {
 			float playerBaseY = containerY + gearContainerH * 0.6f;
 			float playerX = centerLeft - pWidth / 2.0f;
 			float playerY = playerBaseY - pHeight;
+
+			// Ground shadow under the character
+			gd->SetAlphaBlending(true);
+			gd->DrawEllipse(*uiCamera, centerLeft, playerBaseY - 2.0f, 150.0f, 26.0f, COLOR_ARGB(120, 0, 0, 0), true);
+			gd->DrawEllipse(*uiCamera, centerLeft, playerBaseY - 2.0f, 150.0f, 26.0f, COLOR_ARGB(90, 212, 160, 23), false);
+			gd->SetAlphaBlending(false);
 
 			if (uiPlayerSprite) {
 				uiPlayerSprite->SetScale(pScale, pScale);
@@ -1152,34 +1147,48 @@ namespace Demo {
 			}
 
 			float separatorY = containerY + gearContainerH * 0.75f;
-			gd->DrawLine(*uiCamera, rightContainerX, separatorY, rightContainerX + containerW, separatorY, 0xFF555566);
+			// Details strip: darker band under a gold rule.
+			gd->SetAlphaBlending(true);
+			gd->DrawRectangle(*uiCamera, rightContainerX + 3.0f, separatorY, containerW - 6.0f, containerY + gearContainerH - separatorY - 3.0f, COLOR_ARGB(120, 0, 0, 0), true);
+			gd->SetAlphaBlending(false);
+			gd->DrawRectangle(*uiCamera, rightContainerX + 3.0f, separatorY, containerW - 6.0f, 2.0f, MenuPanel::GOLD_DIM, true);
 
 			if (!hoverName.empty()) {
 				fontSprite->Begin();
 				fontSprite->SetOutline(true, 0xFF000000, 3.f);
-
 				fontSprite->SetScale(1.3f, 1.3f);
 				fontSprite->SetColor(0xFFFFD700);
-				fontSprite->SetPosition(rightContainerX + 20.0f, separatorY + 15.0f);
+				fontSprite->SetPosition(rightContainerX + 20.0f, separatorY + 12.0f);
 				fontSprite->SetText(hoverName);
 				fontSprite->Draw(*uiCamera, deltaTime);
+				fontSprite->End();
 
+				auto descLines = WrapText(hoverDesc, containerW - 40.0f, 1.0f);
+				fontSprite->Begin();
 				fontSprite->SetScale(1.0f, 1.0f);
-				fontSprite->SetColor(0xFFCCCCCC);
-				fontSprite->SetPosition(rightContainerX + 20.0f, separatorY + 45.0f);
-				fontSprite->SetText(hoverDesc);
-				fontSprite->Draw(*uiCamera, deltaTime);
-
+				fontSprite->SetColor(MenuPanel::CREAM);
+				float lineY = separatorY + 42.0f;
+				for (size_t li = 0; li < descLines.size() && li < 3; li++) {
+					fontSprite->SetPosition(rightContainerX + 20.0f, lineY);
+					fontSprite->SetText(descLines[li]);
+					fontSprite->Draw(*uiCamera, deltaTime);
+					lineY += 20.0f;
+				}
 				fontSprite->End();
 				fontSprite->SetOutline(false);
 			}
 			else {
+				auto hintLines = WrapText(Tr(L"Hover over a gear to view details."), containerW - 40.0f, 1.0f);
 				fontSprite->Begin();
 				fontSprite->SetScale(1.0f, 1.0f);
-				fontSprite->SetColor(0xFF888888);
-				fontSprite->SetPosition(rightContainerX + 20.0f, separatorY + 25.0f);
-				fontSprite->SetText(Tr(L"Hover over a gear to view details."));
-				fontSprite->Draw(*uiCamera, deltaTime);
+				fontSprite->SetColor(0xFF8A8A98);
+				float hintY = separatorY + 38.0f;
+				for (auto& line : hintLines) {
+					fontSprite->SetText(line);
+					fontSprite->SetPosition(centerRight - fontSprite->GetWidth() / 2.0f, hintY);
+					fontSprite->Draw(*uiCamera, deltaTime);
+					hintY += 22.0f;
+				}
 				fontSprite->End();
 			}
 		}
@@ -1191,32 +1200,12 @@ namespace Demo {
 			float containerY = topEdge + 190.0f;
 			float containerH = sh * 0.5f;
 
-			fontSprite->Begin();
-			fontSprite->SetScale(1.0f, 1.0f);
-			fontSprite->SetOutline(true, 0xFF000000, 3.f);
-			fontSprite->SetColor(0xFFFFFFFF);
-
-			fontSprite->SetText(Tr(L"Quest Log"));
 			float centerLeft = leftContainerX + containerW / 2.f;
-			fontSprite->SetPosition(centerLeft - fontSprite->GetWidth() / 2.f, topEdge + 150.0f);
-			fontSprite->Draw(*uiCamera, deltaTime);
-
-			fontSprite->SetText(Tr(L"Quest Details"));
 			float centerRight = rightContainerX + containerW / 2.f;
-			fontSprite->SetPosition(centerRight - fontSprite->GetWidth() / 2.f, topEdge + 150.0f);
-			fontSprite->Draw(*uiCamera, deltaTime);
-			fontSprite->End();
-
-			const sdlgf::Color PANEL_BG = COLOR_ARGB(230, 15, 15, 20);
-			const sdlgf::Color PANEL_BORDER = COLOR_ARGB(255, 100, 100, 120);
-
-			gd->SetAlphaBlending(true);
-			gd->DrawRectangle(*uiCamera, leftContainerX, containerY, containerW, containerH, PANEL_BG, true);
-			gd->DrawRectangle(*uiCamera, rightContainerX, containerY, containerW, containerH, PANEL_BG, true);
-			gd->SetAlphaBlending(false);
-
-			gd->DrawRectangle(*uiCamera, leftContainerX, containerY, containerW, containerH, PANEL_BORDER, false);
-			gd->DrawRectangle(*uiCamera, rightContainerX, containerY, containerW, containerH, PANEL_BORDER, false);
+			const float panelTop = topEdge + PANEL_TOP;
+			const float panelH = containerY + containerH - panelTop;
+			MenuPanel::Draw(gd, *uiCamera, *fontSprite, leftContainerX, panelTop, containerW, panelH, PANEL_HEADER_H, Tr(L"Quest Log"), L"", deltaTime);
+			MenuPanel::Draw(gd, *uiCamera, *fontSprite, rightContainerX, panelTop, containerW, panelH, PANEL_HEADER_H, Tr(L"Quest Details"), L"", deltaTime);
 
 			//Quest list
 			sdlgf::Mat4 matCamera = uiCamera->GetTransformMatrix();
@@ -1327,7 +1316,7 @@ namespace Demo {
 					fontSprite->Draw(*uiCamera, deltaTime);
 					drawY += 25.0f;
 
-					gd->DrawLine(*uiCamera, rightContainerX + padX, drawY, rightContainerX + containerW - padX, drawY, 0xFF555566);
+					gd->DrawLine(*uiCamera, rightContainerX + padX, drawY, rightContainerX + containerW - padX, drawY, MenuPanel::GOLD_DIM);
 					drawY += 15.0f;
 
 					fontSprite->SetColor(0xFFCCCCCC);
@@ -1347,20 +1336,33 @@ namespace Demo {
 					drawY += 20.0f;
 
 					fontSprite->SetColor(0xFFFFAA00);
-					fontSprite->SetPosition(rightContainerX + padX + 10.0f, drawY);
-					fontSprite->SetText(L"- " + info->currentObjective);
+					fontSprite->SetPosition(rightContainerX + padX + 22.0f, drawY);
+					fontSprite->SetText(info->currentObjective);
 					fontSprite->Draw(*uiCamera, deltaTime);
+					fontSprite->End();
+					// Square bullet in place of the old "- "
+					gd->DrawRectangle(*uiCamera, rightContainerX + padX + 9.0f, drawY + 6.0f, 8.0f, 8.0f, 0xFF000000, true);
+					gd->DrawRectangle(*uiCamera, rightContainerX + padX + 10.0f, drawY + 7.0f, 6.0f, 6.0f, 0xFFFFAA00, true);
 
-					float bottomY = containerY + containerH - 35.0f;
-					fontSprite->SetColor(0xFFFFFFFF);
-					fontSprite->SetPosition(rightContainerX + padX, bottomY - 20.0f);
+					// Reward band pinned to the bottom of the panel
+					const float bandTop = containerY + containerH - 74.0f;
+					gd->SetAlphaBlending(true);
+					gd->DrawRectangle(*uiCamera, rightContainerX + 3.0f, bandTop, containerW - 6.0f, containerH - (bandTop - containerY) - 3.0f, COLOR_ARGB(120, 0, 0, 0), true);
+					gd->SetAlphaBlending(false);
+					gd->DrawRectangle(*uiCamera, rightContainerX + 3.0f, bandTop, containerW - 6.0f, 2.0f, MenuPanel::GOLD_DIM, true);
+
+					fontSprite->Begin();
+					fontSprite->SetOutline(true, 0xFF000000, 3.f);
+					fontSprite->SetScale(1.0f, 1.0f);
+					fontSprite->SetColor(0xFFB8B4A0);
+					fontSprite->SetPosition(rightContainerX + padX, bandTop + 10.0f);
 					fontSprite->SetText(Tr(L"Reward:"));
 					fontSprite->Draw(*uiCamera, deltaTime);
-
 					fontSprite->SetColor(0xFF00FFFF);
-					fontSprite->SetPosition(rightContainerX + padX + 10.0f, bottomY);
+					fontSprite->SetPosition(rightContainerX + padX + 10.0f, bandTop + 36.0f);
 					fontSprite->SetText(L"(+) " + info->rewardText);
 					fontSprite->Draw(*uiCamera, deltaTime);
+					fontSprite->SetOutline(false);
 
 					fontSprite->End();
 				}

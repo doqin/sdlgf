@@ -10,6 +10,7 @@ namespace Demo {
 		// When on, Draw() hides children scrolled fully outside the visible band so the
 		// DraggableManager skips their draw entirely (default off: battle containers are small).
 		bool cullOffscreen = false;
+		bool drawBackground = true;
 		// Re-stacks children from dragAreaHeight, applying scrollOffset. Shared by Update and
 		// ScrollChildIntoView so a programmatic scroll takes effect the same frame.
 		void LayoutChildren();
@@ -66,6 +67,8 @@ namespace Demo {
 		// maxHeight is set, the list overflows, and `child` belongs to this container.
 		void ScrollChildIntoView(const std::shared_ptr<IDraggable>& child);
 		void SetCulling(bool enabled) { cullOffscreen = enabled; }
+		// Off: the owner paints the panel behind the container; only a drop-target highlight is drawn.
+		void SetDrawBackground(bool enabled) { drawBackground = enabled; }
 		void SetMaxHeight(size_t height) { maxHeight = height; }
 		size_t GetMaxHeight() const { return maxHeight; }
 	};

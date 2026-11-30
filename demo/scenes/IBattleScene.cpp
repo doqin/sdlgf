@@ -14,6 +14,7 @@
 #include "TutorialWorldScene.h"
 #include "SecretPuzzleScene.h"
 #include "ThreadAlleyScene.h"
+#include "AIHubScene.h"
 #include "BossWorldScene.h"
 #include "SettingsManager.h"
 #include "DrawUtils.h"
@@ -3170,6 +3171,8 @@ void Demo::IBattleScene::Init() {
 						audio->PlayBGM_Fade("bgm_secret", 0.3f, 1.0f);
 					else if (dynamic_cast<Demo::ThreadAlleyScene*>(prevScene))
 						audio->PlayBGM_Fade("bgm_arcade", 0.2f, 1.0f);
+					else if (dynamic_cast<Demo::AIHubScene*>(prevScene))
+						audio->PlayBGM_Fade("bgm_sky", 0.3f, 1.0f);
 					else if (dynamic_cast<Demo::BossWorldScene*>(prevScene))
 						audio->PlayBGM_Fade("bgm_bossworld", 0.3f, 1.0f);
 
@@ -3645,6 +3648,8 @@ void Demo::IBattleScene::Update(unsigned long long deltaTime) {
 			audio->PlayBGM_Fade("bgm_secret", 0.3f, 1.0f);
 		else if (dynamic_cast<Demo::ThreadAlleyScene*>(prevScene))
 			audio->PlayBGM_Fade("bgm_arcade", 0.2f, 1.0f);
+		else if (dynamic_cast<Demo::AIHubScene*>(prevScene))
+			audio->PlayBGM_Fade("bgm_sky", 0.3f, 1.0f);
 		else if (dynamic_cast<Demo::BossWorldScene*>(prevScene))
 			audio->PlayBGM_Fade("bgm_bossworld", 0.3f, 1.0f);
 

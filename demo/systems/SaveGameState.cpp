@@ -14,6 +14,7 @@
 #include "LabInsideScene.h"
 #include "SecretPuzzleScene.h"
 #include "ThreadAlleyScene.h"
+#include "AIHubScene.h"
 #include "BossWorldScene.h"
 #include "QuestManager.h"
 #include "ScreenTransition.h"
@@ -36,6 +37,7 @@ namespace Demo {
 		add("LabInsideScene", [=]() -> WorldSceneBase* { return new LabInsideScene(game, sm, w, h); });
 		add("SecretPuzzleScene", [=]() -> WorldSceneBase* { return new SecretPuzzleScene(game, sm, w, h); });
 		add("ThreadAlleyScene", [=]() -> WorldSceneBase* { return new ThreadAlleyScene(game, sm, w, h); });
+		add("AIHubScene", [=]() -> WorldSceneBase* { return new AIHubScene(game, sm, w, h); });
 		add("BossWorldScene", [=]() -> WorldSceneBase* { return new BossWorldScene(game, sm, w, h); });
 	}
 
@@ -215,6 +217,7 @@ namespace Demo {
 			{ "TutorialWorldScene", { L"Cloud Canopy", "bgm_tutorial",  0.5f, 5.0f } },
 			{ "SecretPuzzleScene",  { L"The Root",     "bgm_secret",    0.3f, 1.5f } },
 			{ "ThreadAlleyScene",   { L"Thread Alley", "bgm_arcade",    0.2f, 1.5f } },
+			{ "AIHubScene",         { L"The AI Hub",   "bgm_sky",       0.3f, 1.5f } },
 			{ "BossWorldScene",     { L"The Overflow", "bgm_bossworld", 0.3f, 1.5f } },
 		};
 		auto it = infos.find(saveId);

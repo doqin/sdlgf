@@ -235,7 +235,7 @@ void Demo::BossWorldScene::OnInit()
 		RegisterPortalLayer(layer);
 	}
 	map->SetAreaUpdateHandler("trigger_alley", [this](const sdlgf::Map::ObjectArea& area) {
-		CreatePortalTransition("ThreadAlleyScene", 1239.f, -920.f, "bgm_arcade", 0.2f);
+		CreatePortalTransition("AIHubScene", 1208.f, 232.f, "bgm_sky", 0.3f);
 	});
 
 	map->SetAreaUpdateHandler("trigger_p_1_2", [this](const sdlgf::Map::ObjectArea& area) {

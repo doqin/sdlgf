@@ -40,7 +40,8 @@ void Demo::ThreadAlleyScene::OnInit()
 	RegisterPortalLayer("trigger_p");
 	RegisterPortalLayer("trigger_tutorial");
 	map->SetAreaUpdateHandler("trigger_p", [this](const sdlgf::Map::ObjectArea& area) {
-		CreatePortalTransition("BossWorldScene", 330.f, 263.f, "bgm_bossworld", 0.3f);
+		// The way on now runs through the AI Hub (its Context Gate leads to the boss world)
+		CreatePortalTransition("AIHubScene", 1208.f, 2440.f, "bgm_sky", 0.3f);
 	});
 	map->SetAreaUpdateHandler("trigger_tutorial", [this](const sdlgf::Map::ObjectArea& area) {
 		CreatePortalTransition("TutorialWorldScene", 840.f, -1144.f, "bgm_tutorial", 0.5f);

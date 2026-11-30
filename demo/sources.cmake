@@ -65,6 +65,7 @@ set(SDLGF_DEMO_SOURCES
     npcs/SpamNPC.cpp
     npcs/TreasureChestNPC.cpp
     npcs/TrojanNPC.cpp
+    scenes/AIHubScene.cpp
     scenes/BossWorldScene.cpp
     scenes/CardShop.cpp
     scenes/ChapterTitleUI.cpp

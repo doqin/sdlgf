@@ -19,7 +19,7 @@ namespace Demo {
 
 	// Which map a shop stands in. Shops of the same tier appear in more than one map, and the
 	// purchase limits (#296) depend on the map, not the tier.
-	enum class ShopLocation { Tutorial, SecretPuzzle, ThreadAlley, BossWorld };
+	enum class ShopLocation { Tutorial, SecretPuzzle, ThreadAlley, BossWorld, AIHub };
 
 	// Every card row can be bought this many times per shop.
 	constexpr int CARD_PURCHASE_LIMIT = 3;
@@ -30,6 +30,7 @@ namespace Demo {
 		case ShopLocation::Tutorial:     return 2;
 		case ShopLocation::SecretPuzzle:
 		case ShopLocation::ThreadAlley:  return 3;
+		case ShopLocation::AIHub:        return 4;
 		case ShopLocation::BossWorld:    return 5;
 		}
 		return 0;
@@ -37,7 +38,7 @@ namespace Demo {
 
 	// Prefix of ShopItem::limitKey, so the same ware in two different shops has its own counter.
 	inline std::string MakeShopKey(ShopLocation location, const char* shopKind, ShopTier tier) {
-		static const char* locations[] = { "Tutorial", "SecretPuzzle", "ThreadAlley", "BossWorld" };
+		static const char* locations[] = { "Tutorial", "SecretPuzzle", "ThreadAlley", "BossWorld", "AIHub" };
 		static const char* tiers[] = { "BASIC", "HYBRID", "PREMIUM", "RK_HYBRID" };
 		return std::string(locations[static_cast<int>(location)]) + "/" + shopKind + "/" + tiers[static_cast<int>(tier)];
 	}

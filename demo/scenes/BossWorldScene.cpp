@@ -17,6 +17,7 @@
 #include "EnemyFactory.h"
 #include "QuestManager.h"
 #include "MapBattleScene.h"
+#include "BossBg.h"
 #include "Debug.h"
 #include "imgui.h"
 #include "backends/imgui_impl_sdlrenderer3.h"
@@ -48,6 +49,18 @@ void Demo::BossWorldScene::OnFastTravelArrive(float x, float y) {
 void Demo::BossWorldScene::OnInit()
 {
 	InitCore(360.f, 190.f, L"./assets/BossMatrix.tmx");
+	{
+		auto& assets = game->GetGraphicsDevice()->GetAssets();
+		const auto tex = [&](const wchar_t* name) { return assets.GetTexture(std::wstring(L"assets/") + name + L".png"); };
+		bg.sky[0] = tex(L"bwbg1_sky"); bg.sky[1] = tex(L"bwbg2_sky"); bg.sky[2] = tex(L"bwbg3_sky"); bg.sky[3] = tex(L"bwbg4_sky");
+		bg.heapA = tex(L"bwbg1_heap_a"); bg.heapB = tex(L"bwbg1_heap_b");
+		bg.rainFar = tex(L"bwbg1_rain_far"); bg.rainMid = tex(L"bwbg1_rain_mid"); bg.rainNear = tex(L"bwbg1_rain_near");
+		bg.towersA = tex(L"bwbg2_towers_a"); bg.towersB = tex(L"bwbg2_towers_b");
+		bg.lane[0] = tex(L"bwbg2_lane0"); bg.lane[1] = tex(L"bwbg2_lane1"); bg.lane[2] = tex(L"bwbg2_lane2");
+		bg.board = tex(L"bwbg3_board"); bg.chipsA = tex(L"bwbg3_chips_a"); bg.chipsB = tex(L"bwbg3_chips_b");
+		bg.core = tex(L"bwbg4_core");
+		bg.shards[0] = tex(L"bwbg4_shards_far"); bg.shards[1] = tex(L"bwbg4_shards_mid"); bg.shards[2] = tex(L"bwbg4_shards_near");
+	}
 
 	SetChapterTitle(Tr(L"CHAPTER III: THE OVERFLOW"), Tr(L"< Critical: Memory Leak >"));
 
@@ -599,117 +612,116 @@ void Demo::BossWorldScene::OnRestoreSaveData(const nlohmann::json& inData) {
 
 void Demo::BossWorldScene::DrawBackground(sdlgf::GraphicsDevice* gd, unsigned long long deltaTime)
 {
-	auto [screenWidth, screenHeight] = camera.GetScreenResolution();
-	sdlgf::Color bgColor = 0xFF05101a;
-	if (currentIslandID == 2) bgColor = 0xFF051105;
-	else if (currentIslandID == 3) bgColor = 0xFF1c0d02;
-	else if (currentIslandID == 4) bgColor = 0xFF1a0505;
+	// One backdrop per island, drawn from layered pixel-art textures like Thread Alley and the AI Hub. The world phase (and the
+	// battle that reuses this) renders into the fixed 960x720 virtual texture, so the matrix is "origin at the screen centre"
+	// (the UI camera is window-sized and must not be used here). Every layer sits on one 3x pixel grid (art 320x240).
+	const float sw = static_cast<float>(game->GetVirtualWidth());
+	const float sh = static_cast<float>(game->GetVirtualHeight());
+	const auto pos = camera.GetPosition();
+	const sdlgf::Mat4 ui = sdlgf::Mat4::Translation(sw * 0.5f, sh * 0.5f, 0.f);
+	bgTime += static_cast<float>(deltaTime) * 0.001f;
+	const float t = bgTime;
+	const auto snap = [](float v) { return std::floor(v / 3.f) * 3.f; };
+	const auto quad = [&](const std::shared_ptr<sdlgf::Texture>& tx, float x, float y, float w, float h, sdlgf::Color c = 0xFFFFFFFF,
+		float v0 = 0.f, float v1 = 1.f) {
+		if (tx) gd->DrawTexturedQuad(tx.get(), ui, x, y, w, h, 0.f, v0, 1.f, v1, c);
+	};
+	const auto fade = [](float mix) { return static_cast<uint32_t>(std::clamp(mix, 0.f, 1.f) * 255.f) << 24 | 0x00FFFFFF; };
+	const auto wrap = [&](float v, float period) { v = snap(std::fmod(v, period)); return v > 0.f ? v - period : v; };
+	// a screen-sized texture repeated on both axes; returns the snapped offset of the first copy (for things riding on it)
+	const auto tile = [&](const std::shared_ptr<sdlgf::Texture>& tx, float ox, float oy) {
+		const float x0 = wrap(ox, sw), y0 = wrap(oy, sh);
+		for (int i = 0; i < 2; ++i) for (int j = 0; j < 2; ++j) quad(tx, x0 + sw * i - sw * 0.5f, y0 + sh * j - sh * 0.5f, sw, sh);
+		return std::pair<float, float>(x0, y0);
+	};
+	// a 320 art px wide strip repeated along x, resting on the bottom edge (or at y)
+	const auto strip = [&](const std::shared_ptr<sdlgf::Texture>& tx, float ox, float y, float h, sdlgf::Color c = 0xFFFFFFFF) {
+		const float x0 = wrap(ox, sw);
+		for (int i = 0; i < 3; ++i) quad(tx, x0 + sw * i - sw * 0.5f, y - sh * 0.5f, sw, h, c);
+	};
+	const auto hash = [](unsigned v) { v ^= v >> 16; v *= 0x7feb352du; v ^= v >> 15; v *= 0x846ca68bu; v ^= v >> 16; return v; };
 
-	gd->DrawRectangle(0.0f, 0.0f, static_cast<float>(screenWidth), static_cast<float>(screenHeight), bgColor, true);
-	static float timeAcc = 0.0f;
-	timeAcc += static_cast<float>(deltaTime) * 0.001f;
+	const int island = (currentIslandID >= 1 && currentIslandID <= 4) ? currentIslandID : 1;
+	quad(bg.sky[island - 1], -sw * 0.5f, -sh * 0.5f, sw, sh);
 
-	switch (currentIslandID) {
-	case 2: {
-		const sdlgf::Color waveColor = 0x3300E5FF;
-		const sdlgf::Color nodeColor = 0xAA00E5FF;
-		float centerY = screenHeight / 2.0f;
-		float prevX = 0.0f;
-		float prevY1 = centerY;
-		float prevY2 = centerY;
-		for (int x = 0; x <= screenWidth; x += 20) {
-			float angle1 = (x * 0.005f) + timeAcc * 2.0f;
-			float y1 = centerY + std::sinf(angle1) * (screenHeight * 0.25f);
-			float angle2 = (x * 0.005f) - timeAcc * 1.5f + 3.14159f / 2.0f;
-			float y2 = centerY + std::cosf(angle2) * (screenHeight * 0.20f);
-			if (x > 0) {
-				gd->DrawLine(prevX, prevY1, static_cast<float>(x), y1, waveColor);
-				gd->DrawLine(prevX, prevY2, static_cast<float>(x), y2, waveColor);
-			}
-			if (x % 60 == 0) {
-				gd->DrawLine(static_cast<float>(x), y1, static_cast<float>(x), y2, 0x1100E5FF);
-				float pulse = (std::sinf(timeAcc * 4.0f + x) + 1.0f) * 0.5f;
-				sdlgf::Color dynamicNodeColor = (static_cast<DWORD>(pulse * 155 + 100) << 24) | 0x0000E5FF;
-				gd->DrawLine(static_cast<float>(x) - 3, y1, static_cast<float>(x) + 3, y1, dynamicNodeColor);
-				gd->DrawLine(static_cast<float>(x), y1 - 3, static_cast<float>(x), y1 + 3, dynamicNodeColor);
-				gd->DrawLine(static_cast<float>(x) - 3, y2, static_cast<float>(x) + 3, y2, dynamicNodeColor);
-				gd->DrawLine(static_cast<float>(x), y2 - 3, static_cast<float>(x), y2 + 3, dynamicNodeColor);
-			}
-			prevX = static_cast<float>(x);
-			prevY1 = y1;
-			prevY2 = y2;
-		}
+	switch (island) {
+	case 1: {	// the heap: stacks of memory blocks, some leaking, under three depths of falling code
+		tile(bg.rainFar, -pos.x * 0.03f, t * 42.f - pos.y * 0.02f);
+		const float hh = 128.f * 3.f, hy = sh - hh, mix = 0.5f + 0.5f * std::sin(t * 0.9f);
+		strip(bg.heapA, -pos.x * 0.06f, hy, hh); strip(bg.heapB, -pos.x * 0.06f, hy, hh, fade(mix));
+		tile(bg.rainMid, -pos.x * 0.05f, t * 96.f - pos.y * 0.03f);
+		tile(bg.rainNear, -pos.x * 0.09f, t * 174.f - pos.y * 0.05f);
 		break;
 	}
-	case 1: {
-		const sdlgf::Color rainColor = 0xFF00FF41;
-		const sdlgf::Color tailColor = 0x4400FF41;
-		for (int x = 0; x < screenWidth; x += 48) {
-			float speed = 80.f + (x % 5) * 40.f;
-			float yOffset = std::fmod(timeAcc * speed + (x * 17.f), static_cast<float>(screenHeight + 100));
-			gd->DrawLine(static_cast<float>(x), yOffset, static_cast<float>(x), yOffset + 30.f, rainColor);
-			gd->DrawLine(static_cast<float>(x), yOffset - 50.f, static_cast<float>(x), yOffset, tailColor);
+	case 2: {	// the stream: three signal lanes sliding past, antenna masts in front
+		static const struct { float y, speed, par; } LANE[3] = { { 0.10f, 66.f, 0.05f }, { 0.30f, -90.f, 0.07f }, { 0.50f, 42.f, 0.04f } };
+		for (int k = 0; k < 3; ++k) {
+			const float y = snap(sh * LANE[k].y + std::sin(t * 0.5f + k * 2.1f) * 9.f);
+			strip(bg.lane[k], t * LANE[k].speed - pos.x * LANE[k].par, y, 56.f * 3.f);
 		}
+		const float th = 120.f * 3.f, ty = sh - th;
+		const bool blink = std::sin(t * 1.3f) > 0.f;
+		strip(blink ? bg.towersA : bg.towersB, -pos.x * 0.05f, ty, th);
 		break;
 	}
-	case 3: {
-		const sdlgf::Color gridColor = 0xFFFF8C00;
-		const sdlgf::Color streakColor = 0xFFFF8C00;
-		const sdlgf::Color brightColor = 0xFFFFD700;
-		for (int i = 0; i < screenHeight; i += 40) gd->DrawLine(0, static_cast<float>(i), static_cast<float>(screenWidth), static_cast<float>(i), gridColor);
-		for (int i = 0; i < screenWidth; i += 40) gd->DrawLine(static_cast<float>(i), 0, static_cast<float>(i), static_cast<float>(screenHeight), gridColor);
-		int numStreaks = 40;
-		for (int i = 0; i < numStreaks; ++i) {
-			float timeStep = std::floor(timeAcc * 15.0f) + i;
-			float randX = std::fmod(std::abs(std::sinf(timeStep * 12.9898f) * 43758.5453f), 1.0f);
-			float randY = std::fmod(std::abs(std::sinf(timeStep * 78.233f) * 43758.5453f), 1.0f);
-			float randLen = std::fmod(std::abs(std::sinf(timeStep * 34.123f) * 43758.5453f), 1.0f);
-			if (std::fmod(std::abs(std::sinf(timeStep * i)), 1.0f) > 0.4f) continue;
-			bool isHorizontal = (i % 2 == 0);
-			float length = 40.0f + randLen * 200.0f;
-			if (isHorizontal) {
-				float y = std::floor(randY * screenHeight / 40.0f) * 40.0f;
-				float x = randX * screenWidth;
-				gd->DrawLine(x, y, x + length, y, brightColor);
-				gd->DrawLine(x, y - 1, x + length, y - 1, streakColor);
+	case 3: {	// the bus: a circuit board with packets running along the traces, chip towers rising from it
+		const auto [x0, y0] = tile(bg.board, -pos.x * 0.10f, -pos.y * 0.10f);
+		static const sdlgf::Color HEAD[3] = { 0xFFF4D29C, 0xFFF9A31B, 0xFFFA6A0A };
+		gd->SetAlphaBlending(true);
+		int ti = 0;
+		for (const auto& tr : BossBg::TRACES) {
+			float len[BossBg::TRACE_POINTS]; float total = 0.f; len[0] = 0.f;
+			for (int k = 1; k < BossBg::TRACE_POINTS; ++k) {
+				total += std::hypot(tr.p[k][0] - tr.p[k - 1][0], tr.p[k][1] - tr.p[k - 1][1]); len[k] = total;
 			}
-			else {
-				float x = std::floor(randX * screenWidth / 40.0f) * 40.0f;
-				float y = randY * screenHeight;
-				gd->DrawLine(x, y, x, y + length, brightColor);
-				gd->DrawLine(x - 1, y, x - 1, y + length, streakColor);
+			const float speed = 0.16f + 0.05f * static_cast<float>(ti % 4);
+			const float phase = static_cast<float>(hash(static_cast<unsigned>(ti) * 977u) % 1000u) / 1000.f;
+			for (int tail = 0; tail < 3; ++tail) {
+				const float u = std::fmod(t * speed + phase - tail * 0.035f + 4.f, 1.f) * total;
+				int seg = 1; while (seg < BossBg::TRACE_POINTS - 1 && len[seg] < u) ++seg;
+				const float f = (len[seg] > len[seg - 1]) ? (u - len[seg - 1]) / (len[seg] - len[seg - 1]) : 0.f;
+				const float ax = tr.p[seg - 1][0] + (tr.p[seg][0] - tr.p[seg - 1][0]) * f;
+				const float ay = tr.p[seg - 1][1] + (tr.p[seg][1] - tr.p[seg - 1][1]) * f;
+				const sdlgf::Color col = (HEAD[tail] & 0x00FFFFFF) | ((tail == 0 ? 255u : (tail == 1 ? 170u : 90u)) << 24);
+				for (int i = 0; i < 2; ++i) for (int j = 0; j < 2; ++j) {
+					const float sx = snap(x0 + sw * i + ax * 3.f), sy = snap(y0 + sh * j + ay * 3.f);
+					if (sx < -6.f || sx > sw || sy < -6.f || sy > sh) continue;
+					gd->DrawRectangle(sx - 3.f, sy - 3.f, 6.f, 6.f, col, true);
+				}
 			}
+			++ti;
 		}
+		gd->SetAlphaBlending(false);
+		const float ch = 136.f * 3.f, cy = sh - ch;
+		strip(std::sin(t * 1.6f) > 0.f ? bg.chipsA : bg.chipsB, -pos.x * 0.05f, cy, ch);
 		break;
 	}
-	case 4: {
-		const sdlgf::Color polyColor = 0xFFDC143C;
-		const sdlgf::Color crackColor = 0xFFDC143C;
-		for (int i = 0; i < 15; ++i) {
-			float size = 100.0f + (i % 3) * 50.0f;
-			float bx = std::fmod((i * 123.0f) + timeAcc * 10.0f, static_cast<float>(screenWidth + size)) - size / 2.0f;
-			float by = std::fmod((i * 456.0f) + timeAcc * 5.0f, static_cast<float>(screenHeight + size)) - size / 2.0f;
-			float angle = timeAcc * 0.1f + i;
-			float glitchSize = size + std::sinf(timeAcc * 2.0f + i) * 5.0f;
-			float prevX = bx + std::cosf(angle) * glitchSize;
-			float prevY = by + std::sinf(angle) * glitchSize;
-			for (int v = 1; v <= 5; ++v) {
-				float vAngle = angle + (v * 72.0f * 3.14159f / 180.0f);
-				float vx = bx + std::cosf(vAngle) * glitchSize;
-				float vy = by + std::sinf(vAngle) * glitchSize;
-				gd->DrawLine(prevX, prevY, vx, vy, polyColor);
-				prevX = vx;
-				prevY = vy;
+	case 4: {	// the corruption: a dead sun that glitches now and then, and shards drifting up through the red
+		tile(bg.shards[0], -pos.x * 0.03f + t * 3.f, -pos.y * 0.03f - t * 6.f);
+		{
+			const float cs = 128.f * 3.f;
+			const float cx = snap(sw * 0.60f - pos.x * 0.01f), cy = snap(sh * 0.40f + std::sin(t * 0.3f) * 6.f);
+			const float cycle = std::fmod(t, 3.7f);
+			const bool glitch = cycle < 0.18f;
+			const unsigned ev = static_cast<unsigned>(t / 3.7f);
+			constexpr int BANDS = 16;
+			for (int k = 0; k < BANDS; ++k) {
+				float off = 0.f;
+				if (glitch) { const unsigned hv = hash(ev * 31u + static_cast<unsigned>(k)); if (hv % 3u == 0u) off = (static_cast<float>(hv / 3u % 5u) - 2.f) * 9.f; }
+				quad(bg.core, cx + off - sw * 0.5f, cy + k * (cs / BANDS) - sh * 0.5f, cs, cs / BANDS, 0xFFFFFFFF, static_cast<float>(k) / BANDS, static_cast<float>(k + 1) / BANDS);
 			}
-			if (static_cast<int>(timeAcc * 2.0f + i) % 7 == 0) {
-				float crackX = bx + (rand() % static_cast<int>(size)) - size / 2.0f;
-				float crackY = by + (rand() % static_cast<int>(size)) - size / 2.0f;
-				gd->DrawLine(crackX - 20, crackY - 20, crackX + 20, crackY + 20, crackColor);
+			if (glitch) {	// two tears across the whole screen, one cyan and one magenta
+				gd->SetAlphaBlending(true);
+				const float y1 = snap(static_cast<float>(hash(ev * 7u + 1u) % 600u)), y2 = snap(static_cast<float>(hash(ev * 7u + 2u) % 600u));
+				gd->DrawRectangle(0.f, y1, sw, 6.f, 0xB020D6C7, true);
+				gd->DrawRectangle(0.f, y2, sw, 9.f, 0xB0BC4A9B, true);
+				gd->SetAlphaBlending(false);
 			}
 		}
+		tile(bg.shards[1], -pos.x * 0.07f - t * 5.f, -pos.y * 0.07f - t * 12.f);
+		tile(bg.shards[2], -pos.x * 0.14f + t * 8.f, -pos.y * 0.14f - t * 22.f);
 		break;
 	}
-	default: break;
 	}
 }
 

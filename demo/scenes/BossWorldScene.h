@@ -19,6 +19,18 @@ namespace Demo {
 		int currentIslandID = 1;
 		void SetIsland(int islandID);
 
+		// Backdrops, one theme per island (art 320x240, drawn at 3x): 1 the leaking heap (code rain over memory stacks), 2 the data
+		// stream (waveform lanes under antenna masts), 3 the bus (circuit board under chip towers), 4 the corruption (a dead sun and
+		// drifting shards). The textures are named in OnInit.
+		struct BgTextures {
+			std::shared_ptr<sdlgf::Texture> sky[4];
+			std::shared_ptr<sdlgf::Texture> heapA, heapB, rainFar, rainMid, rainNear;
+			std::shared_ptr<sdlgf::Texture> towersA, towersB, lane[3];
+			std::shared_ptr<sdlgf::Texture> board, chipsA, chipsB;
+			std::shared_ptr<sdlgf::Texture> core, shards[3];
+		} bg;
+		float bgTime = 0.f;   // seconds
+
 		std::shared_ptr<KeyeproNPC> keyeproNPC;
 		std::shared_ptr<sdlgf::RectangleCollider> bossGateCollider;
 		std::shared_ptr<RustyChestNPC> rustyChest;

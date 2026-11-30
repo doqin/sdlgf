@@ -9,6 +9,7 @@ namespace Demo {
 	class AIHubInteriorScene : public WorldSceneBase {
 		AIHubPuzzles puzzles;
 		float bgTime = 0.f;
+		int musicLayer = -1;
 
 	public:
 		AIHubInteriorScene(Game* game, std::shared_ptr<sdlgf::SaveManager> sm, UINT sw, UINT sh)

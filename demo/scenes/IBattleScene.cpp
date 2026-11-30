@@ -3172,7 +3172,7 @@ void Demo::IBattleScene::Init() {
 					else if (dynamic_cast<Demo::ThreadAlleyScene*>(prevScene))
 						audio->PlayBGM_Fade("bgm_arcade", 0.2f, 1.0f);
 					else if (dynamic_cast<Demo::AIHubScene*>(prevScene))
-						audio->PlayBGM_Fade("bgm_sky", 0.3f, 1.0f);
+						audio->PlayBGM_Fade("bgm_aihub", 0.3f, 1.0f);
 					else if (dynamic_cast<Demo::BossWorldScene*>(prevScene))
 						audio->PlayBGM_Fade("bgm_bossworld", 0.3f, 1.0f);
 
@@ -3649,7 +3649,7 @@ void Demo::IBattleScene::Update(unsigned long long deltaTime) {
 		else if (dynamic_cast<Demo::ThreadAlleyScene*>(prevScene))
 			audio->PlayBGM_Fade("bgm_arcade", 0.2f, 1.0f);
 		else if (dynamic_cast<Demo::AIHubScene*>(prevScene))
-			audio->PlayBGM_Fade("bgm_sky", 0.3f, 1.0f);
+			audio->PlayBGM_Fade("bgm_aihub", 0.3f, 1.0f);
 		else if (dynamic_cast<Demo::BossWorldScene*>(prevScene))
 			audio->PlayBGM_Fade("bgm_bossworld", 0.3f, 1.0f);
 

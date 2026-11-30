@@ -3,6 +3,7 @@
 #include "AIHubScene.h"
 #include "AIHubLayout.h"
 #include "AIHubPuzzleData.h"
+#include "AIHubBg.h"
 #include "LocalizationManager.h"
 #include "CardShop.h"
 #include "ItemShop.h"
@@ -26,6 +27,13 @@ namespace {
 void Demo::AIHubScene::OnInit()
 {
 	InitCore(AIHubLayout::FROM_ALLEY_X, AIHubLayout::FROM_ALLEY_Y, L"./assets/AIHub.tmx");
+	{
+		auto& assets = game->GetGraphicsDevice()->GetAssets();
+		bgSky = assets.GetTexture(L"assets/ahbg_sky.png");
+		bgSkylineA = assets.GetTexture(L"assets/ahbg_skyline_a.png");
+		bgSkylineB = assets.GetTexture(L"assets/ahbg_skyline_b.png");
+		bgNet = assets.GetTexture(L"assets/ahbg_net.png");
+	}
 	SetChapterTitle(Tr(L"CHAPTER III: THE AI HUB"), Tr(L"< Assistant District >"));
 
 	// ------------------------------------------------------------------ portals
@@ -54,7 +62,7 @@ void Demo::AIHubScene::OnInit()
 	for (int i = 0; i < 3; ++i) {
 		RegisterPortalLayer(ENTER_LAYERS[i]);
 		map->SetAreaUpdateHandler(ENTER_LAYERS[i], [this, i](const sdlgf::Map::ObjectArea&) {
-			CreatePortalTransition("AIHubInteriorScene", AIHubPuzzleData::ROOMS[i].inX, AIHubPuzzleData::ROOMS[i].inY, "bgm_sky", 0.3f);
+			CreatePortalTransition("AIHubInteriorScene", AIHubPuzzleData::ROOMS[i].inX, AIHubPuzzleData::ROOMS[i].inY, "bgm_aihub", 0.3f);
 		});
 	}
 
@@ -194,6 +202,21 @@ void Demo::AIHubScene::OnInit()
 
 void Demo::AIHubScene::OnUpdate(unsigned long long deltaTime)
 {
+	// The music is one shared base plus a layer per landmark district; the layer follows where the player stands. The
+	// plaza, garden, gate and archive play the base alone. Districts are by tile column / row of the layout.
+	{
+		const auto [px, py] = player->GetWorldPosition();
+		const float tx = px / 16.f, ty = py / 16.f;
+		int layer = 0;
+		if (tx < 52.f && ty < 100.f) layer = 1;                   // Dyad Observatory
+		else if (tx > 98.f && ty < 100.f) layer = 2;              // Scriptorium
+		else if (tx < 52.f && ty >= 100.f) layer = 3;             // Chatterhall
+		if (layer != musicLayer) {
+			musicLayer = layer;
+			sdlgf::AudioManager::GetInstance()->SetActiveStems("bgm_aihub", layer == 0 ? std::vector<int>{ 0 } : std::vector<int>{ 0, layer }, 2.5f);
+		}
+	}
+
 	// Keys earned inside a landmark are announced one at a time once the hub is back on screen (the gate last).
 	if (isTransitioning || currentConversation) return;
 	announceTimer = (std::max)(0.f, announceTimer - static_cast<float>(deltaTime) * 0.001f);
@@ -280,25 +303,56 @@ void Demo::AIHubScene::OnRestoreSaveData(const nlohmann::json& inData)
 
 void Demo::AIHubScene::DrawBackground(sdlgf::GraphicsDevice* gd, unsigned long long deltaTime)
 {
-	// Placeholder night: flat AAP-64 bands and slowly drifting stars on the 3x pixel grid (no gradients). The proper
-	// "latent space" backdrop comes with the art pass; battles launched here reuse this too.
+	// Latent space: a flat-banded night, a net of nodes whose links carry pulses in the three district colours, and a far
+	// skyline of the three landmarks (observatory, scriptorium, chat tower) whose windows blink. Same rules as Thread
+	// Alley's backdrop: the world phase renders into the fixed 960x720 virtual texture, so the matrix is "origin at the
+	// screen centre", and every layer is drawn at 3x on one pixel grid (art 320x240).
 	const float sw = static_cast<float>(game->GetVirtualWidth());
 	const float sh = static_cast<float>(game->GetVirtualHeight());
-	bgTime += static_cast<float>(deltaTime) * 0.001f;
-	struct Band { float y0, y1; sdlgf::Color c; };
-	static const Band BANDS[] = {
-		{ 0.00f, 0.30f, 0xFF141013 }, { 0.30f, 0.52f, 0xFF242234 }, { 0.52f, 0.70f, 0xFF403353 },
-		{ 0.70f, 0.86f, 0xFF143464 }, { 0.86f, 1.00f, 0xFF285CC4 },
-	};
-	for (const auto& b : BANDS) gd->DrawRectangle(0.f, b.y0 * sh, sw, (b.y1 - b.y0) * sh + 1.f, b.c, true);
-	static const sdlgf::Color STAR[3] = { 0xFFE3E6FF, 0xFFB9BFFB, 0xFFA6FCDB };
 	const auto pos = camera.GetPosition();
-	for (int i = 0; i < 70; ++i) {
-		const unsigned h = static_cast<unsigned>(i) * 2654435761u;
-		const float fx = static_cast<float>((h >> 4) % 1000) / 1000.f, fy = static_cast<float>((h >> 14) % 1000) / 1000.f;
-		float x = std::fmod(fx * sw - pos.x * 0.02f + bgTime * (1.f + static_cast<float>(i % 3)), sw);
-		if (x < 0.f) x += sw;
-		const float y = std::floor(fy * sh * 0.68f / 3.f) * 3.f;
-		gd->DrawRectangle(std::floor(x / 3.f) * 3.f, y, 3.f, 3.f, STAR[i % 3], true);
+	const sdlgf::Mat4 ui = sdlgf::Mat4::Translation(sw * 0.5f, sh * 0.5f, 0.f);
+	bgTime += static_cast<float>(deltaTime) * 0.001f;
+	const auto snap = [](float v) { return std::floor(v / 3.f) * 3.f; };
+	const auto quad = [&](sdlgf::Texture* t, float x, float y, float w, float h, sdlgf::Color c = 0xFFFFFFFF) {
+		if (t) gd->DrawTexturedQuad(t, ui, x, y, w, h, 0.f, 0.f, 1.f, 1.f, c);
+	};
+	const auto fade = [](float mix) { return static_cast<uint32_t>(std::clamp(mix, 0.f, 1.f) * 255.f) << 24 | 0x00FFFFFF; };
+	const auto layerOffset = [&](float parallax) {
+		float off = snap(std::fmod(-pos.x * parallax, 960.f)); if (off > 0.f) off -= 960.f;
+		return off - sw * 0.5f;
+	};
+
+	quad(bgSky.get(), -sw * 0.5f, -sh * 0.5f, sw, sh);
+
+	{	// neural net, with a packet travelling along every link
+		const float x = layerOffset(0.03f), h = AIHubBg::NET_H * 3.f, y = -sh * 0.5f + 24.f;
+		for (int i = 0; i < 3; ++i) quad(bgNet.get(), x + 960.f * i, y, 960.f, h);
+		static const sdlgf::Color PULSE[3] = { 0xFFB9BFFB, 0xFFF9A31B, 0xFF92DCBA };     // violet, amber, mint
+		gd->SetAlphaBlending(true);
+		constexpr int N = static_cast<int>(std::size(AIHubBg::NET_SEGS));
+		for (int k = 0; k < N; ++k) {
+			const auto& s = AIHubBg::NET_SEGS[k];
+			const float speed = 0.10f + 0.03f * static_cast<float>(k % 4);
+			const float phase = static_cast<float>((static_cast<unsigned>(k) * 2654435761u >> 9) % 1000) / 1000.f;
+			const float u = std::fmod(bgTime * speed + phase, 1.f);
+			for (int tail = 0; tail < 3; ++tail) {
+				const float ut = u - tail * 0.03f;
+				if (ut < 0.f) continue;
+				const float ax = s.x0 + (s.x1 - s.x0) * ut, ay = s.y0 + (s.y1 - s.y0) * ut;
+				const uint32_t a = tail == 0 ? 255u : (tail == 1 ? 150u : 80u);
+				const sdlgf::Color col = (PULSE[k % 3] & 0x00FFFFFF) | (a << 24);
+				for (int i = 0; i < 3; ++i) {
+					const float sx = snap(x + 960.f * i + ax * 3.f) + sw * 0.5f, sy = snap(y + ay * 3.f) + sh * 0.5f;
+					if (sx < -8.f || sx > sw + 8.f) continue;
+					gd->DrawRectangle(sx - 3.f, sy - 3.f, tail == 0 ? 6.f : 3.f, tail == 0 ? 6.f : 3.f, col, true);
+				}
+			}
+		}
+		gd->SetAlphaBlending(false);
+	}
+	{	// skyline: the windows swap between two frames
+		const float x = layerOffset(0.08f), h = AIHubBg::SKYLINE_H * 3.f, y = sh * 0.5f - h;
+		const float mix = 0.5f + 0.5f * std::sin(bgTime * 0.8f);
+		for (int i = 0; i < 3; ++i) { quad(bgSkylineA.get(), x + 960.f * i, y, 960.f, h); quad(bgSkylineB.get(), x + 960.f * i, y, 960.f, h, fade(mix)); }
 	}
 }

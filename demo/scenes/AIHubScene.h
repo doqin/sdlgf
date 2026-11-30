@@ -17,7 +17,10 @@ namespace Demo {
 		// The plaza has two hatches down to the Training Data Archive; the way back up returns to the one used.
 		bool lastHatchEast = false;
 		std::vector<std::shared_ptr<sdlgf::RectangleCollider>> gateColliders;
-		float bgTime = 0.f;
+		// Latent-space backdrop: sky, a far skyline of the three landmarks (two frames), a neural-net constellation
+		std::shared_ptr<sdlgf::Texture> bgSky, bgSkylineA, bgSkylineB, bgNet;
+		float bgTime = 0.f;   // seconds
+		int musicLayer = -1;  // stem of the music set that matches the district (0 = shared base only)
 		// Keys earned in the interior scene arrive through the saved state; they are announced once the hub is on screen.
 		bool announced[3] = { false, false, false };
 		bool gateAnnounced = true;

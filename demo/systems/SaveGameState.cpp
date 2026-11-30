@@ -245,7 +245,7 @@ namespace Demo {
 			{ "TutorialWorldScene", { L"Cloud Canopy", "bgm_tutorial",  0.5f, 5.0f } },
 			{ "SecretPuzzleScene",  { L"The Root",     "bgm_secret",    0.3f, 1.5f } },
 			{ "ThreadAlleyScene",   { L"Thread Alley", "bgm_arcade",    0.2f, 1.5f } },
-			{ "AIHubScene",         { L"The AI Hub",   "bgm_sky",       0.3f, 1.5f } },
+			{ "AIHubScene",         { L"The AI Hub",   "bgm_aihub",     0.3f, 1.5f } },
 			{ "BossWorldScene",     { L"The Overflow", "bgm_bossworld", 0.3f, 1.5f } },
 		};
 		auto it = infos.find(saveId);

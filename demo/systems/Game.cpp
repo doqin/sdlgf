@@ -165,6 +165,14 @@ void Demo::Game::Init() {
 	audio->SetActiveStems("bgm_bossworld", {0, 1}, 0.0f);
 	audio->Load("bgm_arcade", "assets/audio/arcade-music-loop.ogg");
 
+	// AI Hub: one shared base plus a layer per landmark district (dyad, script, chat), faded in by where the player is
+	audio->Load("aihub_base", "assets/audio/aihub-base.ogg");
+	audio->Load("aihub_dyad", "assets/audio/aihub-dyad.ogg");
+	audio->Load("aihub_script", "assets/audio/aihub-script.ogg");
+	audio->Load("aihub_chat", "assets/audio/aihub-chat.ogg");
+	audio->RegisterStemSet("bgm_aihub", {"aihub_base", "aihub_dyad", "aihub_script", "aihub_chat"});
+	audio->SetActiveStems("bgm_aihub", {0}, 0.0f);
+
 	auto app = sdlgf::Application::GetInstance();
 	sdlgf::Font::AddFont(L"assets/arcade-among-2-r46pv.ttf");
 	sdlgf::Font::AddFont(L"assets/statusplz.ttf");

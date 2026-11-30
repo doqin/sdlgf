@@ -30,7 +30,7 @@ void Demo::AIHubInteriorScene::OnInit()
 		RegisterPortalLayer(EXIT_LAYERS[i]);
 		map->SetAreaUpdateHandler(EXIT_LAYERS[i], [this, i](const sdlgf::Map::ObjectArea&) {
 			// Out onto the avenue in front of the door, two tiles off the hub's trigger
-			CreatePortalTransition("AIHubScene", AIHubPuzzleData::ROOMS[i].outX, AIHubPuzzleData::ROOMS[i].outY, "bgm_sky", 0.3f);
+			CreatePortalTransition("AIHubScene", AIHubPuzzleData::ROOMS[i].outX, AIHubPuzzleData::ROOMS[i].outY, "bgm_aihub", 0.3f);
 		});
 	}
 
@@ -58,6 +58,15 @@ void Demo::AIHubInteriorScene::OnUpdate(unsigned long long deltaTime)
 	// The Mirror Sanctum is 40 tiles wide with a divider down the middle; pin the camera on it and zoom out so both sides
 	// are on screen at once.
 	// The zoom is a base the player's sprint zoom multiplies, so only the base is eased here.
+	// Each room plays its landmark's layer of the hub theme (the rooms are, west to east, Dyad / Script / Chat).
+	{
+		const float x = std::get<0>(player->GetWorldPosition());
+		const int layer = x < 30.f * 16.f ? 1 : (x < 120.f * 16.f ? 2 : 3);
+		if (layer != musicLayer) {
+			musicLayer = layer;
+			sdlgf::AudioManager::GetInstance()->SetActiveStems("bgm_aihub", { 0, layer }, 1.5f);
+		}
+	}
 	const bool inMirrorRoom = std::get<0>(player->GetWorldPosition()) < MIRROR_ROOM_MAX_X;
 	if (inMirrorRoom) player->SetCameraAnchor(MIRROR_CENTER_X, MIRROR_CENTER_Y);
 	else player->ClearCameraAnchor();

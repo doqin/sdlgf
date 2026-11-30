@@ -66,6 +66,7 @@ set(SDLGF_DEMO_SOURCES
     npcs/TreasureChestNPC.cpp
     npcs/TrojanNPC.cpp
     scenes/AIHubScene.cpp
+    scenes/AIHubInteriorScene.cpp
     scenes/BossWorldScene.cpp
     scenes/CardShop.cpp
     scenes/ChapterTitleUI.cpp
@@ -92,6 +93,7 @@ set(SDLGF_DEMO_SOURCES
     systems/AssetManifest.cpp
     systems/AuthTerminal.cpp
     systems/CacheBasement.cpp
+    systems/AIHubPuzzles.cpp
     systems/SecretPuzzles.cpp
     systems/Debug.cpp
     systems/CardFlightFX.cpp

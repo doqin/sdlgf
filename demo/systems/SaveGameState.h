@@ -68,6 +68,16 @@ namespace Demo {
         /// current world and the player was simply moved.
         bool TravelTo(const std::string& sceneId, const Arrival& arrival);
 
+        /// The AI Hub's interior scene earns the hub's keys (0 mirror, 1 script, 2 echo). The hub is not in memory then,
+        /// so the key is written into its cached state and picked up when the hub is rebuilt.
+        void GiveAIHubKey(int which);
+
+        /// Debug cheats. Every world's id, in world order (the fast travel tab order).
+        std::vector<std::string> WorldIds() const;
+        /// Unlocks the save points of every world with fast travel info, not just the one in memory (the others are
+        /// built briefly behind a loading screen if they have no overview yet).
+        void UnlockAllFastTravel();
+
         /// The fast travel map lists worlds that are not in memory, so each visited world needs an
         /// overview. Worlds without one yet are built briefly behind the loading screen; `onReady`
         /// runs afterwards (immediately if nothing is missing).

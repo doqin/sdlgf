@@ -1,6 +1,8 @@
 ﻿#include "Debug.h"
 #include "MainFont.h"
 #include "MapEnemy.h"
+#include "MainMenu.h"
+#include "SaveGameState.h"
 #include "PlayerGlobalData.h"
 #include "WorldSceneBase.h"
 #include "backends/imgui_impl_sdl3.h"
@@ -24,11 +26,25 @@ void Demo::CreateImGuiDebugFrame(std::shared_ptr<Player> player, Game* game) {
 	ImGui::Text("Player Position: (%.1f, %.1f)", playerCurrentX, playerCurrentY);
 	ImGui::End();
 	ImGui::Begin("Cheats");
-	if (ImGui::Button("Next Scene")) {
-		game->GetSceneManager()->GoToNext();
-	}
-	if (ImGui::Button("Previous Scene")) {
-		game->GetSceneManager()->GoToPrevious();
+	// Only one world is in memory at a time, so "go to" travels through the save state like a portal does: it
+	// unloads this world, builds the target (restoring its cached state) and arrives where its save data says
+	// (the map's start point the first time).
+	ImGui::Text("Go To World");
+	if (MainMenu::gameSaveState) {
+		static const std::vector<std::string> worldIds = MainMenu::gameSaveState->WorldIds();
+		static int worldIndex = 0;
+		for (size_t i = 0; i < worldIds.size(); ++i) {
+			if (ImGui::RadioButton(worldIds[i].c_str(), worldIndex == static_cast<int>(i))) worldIndex = static_cast<int>(i);
+		}
+		if (ImGui::Button("Travel") && worldIndex >= 0 && worldIndex < static_cast<int>(worldIds.size())) {
+			const std::string& id = worldIds[worldIndex];
+			SaveGameState::Arrival arrival;
+			if (const auto* info = SaveGameState::GetSceneInfo(id)) {
+				arrival.bgm = info->bgm;
+				arrival.bgmVolume = info->bgmVolume;
+			}
+			MainMenu::gameSaveState->TravelTo(id, arrival);
+		}
 	}
 	ImGui::Text("Set Player Position");
 	static float playerX = playerCurrentX, playerY = playerCurrentY;
@@ -78,15 +94,8 @@ void Demo::CreateImGuiDebugFrame(std::shared_ptr<Player> player, Game* game) {
 	}
 
 	ImGui::Text("Fast Travel (save points)");
-	if (ImGui::Button("Unlock All Save Points")) {
-		auto sceMan = game->GetSceneManager();
-		for (size_t i = 0; i < sceMan->GetSceneCount(); ++i) {
-			if (auto world = dynamic_cast<WorldSceneBase*>(sceMan->GetScene(i))) {
-				for (const auto& sp : world->GetSavePoints()) {
-					PlayerGlobalData::GetInstance()->UnlockSavePoint(sp->GetId());
-				}
-			}
-		}
+	if (ImGui::Button("Unlock All Save Points") && MainMenu::gameSaveState) {
+		MainMenu::gameSaveState->UnlockAllFastTravel();
 	}
 	if (ImGui::Button("Lock All Save Points")) {
 		PlayerGlobalData::GetInstance()->ClearUnlockedSavePoints();

@@ -31,7 +31,7 @@ namespace Demo { namespace AIHubLayout {
 	constexpr float NPC_DYAD2_X = -40.0f, NPC_DYAD2_Y = 1624.0f;
 	constexpr float NPC_SCRIPT_X = 2552.0f, NPC_SCRIPT_Y = 472.0f;
 	constexpr float NPC_SCRIPT2_X = 2552.0f, NPC_SCRIPT2_Y = 1256.0f;
-	constexpr float NPC_CHAT_X = 296.0f, NPC_CHAT_Y = 2104.0f;
+	constexpr float NPC_CHAT_X = 296.0f, NPC_CHAT_Y = 2136.0f;
 	constexpr float NPC_CHAT2_X = -344.0f, NPC_CHAT2_Y = 2408.0f;
 	constexpr float NPC_GARDEN_X = 2104.0f, NPC_GARDEN_Y = 2296.0f;
 	constexpr float CHEST_DYAD_X = -200.0f, CHEST_DYAD_Y = 1592.0f;
@@ -49,33 +49,34 @@ namespace Demo { namespace AIHubLayout {
 	// district: 0 dyad, 1 script, 2 chat, 3 garden, 4 archive
 	inline const std::vector<EnemyDef>& Enemies() {
 		static const std::vector<EnemyDef> list = {
-			{ -232.0f, 616.0f, "ah_dya_01", { "DemonEyeEnemy" }, false, false, 0 },
-			{ -472.0f, 792.0f, "ah_dya_02", { "KeyeEnemy", "DemonEyeEnemy" }, true, false, 0 },
-			{ 600.0f, 952.0f, "ah_dya_03", { "WarlockEnemy", "DemonEyeEnemy" }, false, false, 0 },
-			{ 40.0f, 1512.0f, "ah_dya_04", { "KeyeEnemy" }, false, false, 0 },
-			{ -408.0f, 1096.0f, "ah_dya_05", { "WarlockEnemy" }, false, false, 0 },
-			{ 2040.0f, 1176.0f, "ah_scr_01", { "KernelEnemy", "VampireBatEnemy" }, false, false, 1 },
-			{ 2968.0f, 1208.0f, "ah_scr_02", { "MimicEnemy" }, false, false, 1 },
-			{ 2824.0f, 296.0f, "ah_scr_03", { "WarlockEnemy", "KernelEnemy" }, false, false, 1 },
-			{ 2904.0f, 712.0f, "ah_scr_04", { "KeyeEnemy", "MimicEnemy" }, true, false, 1 },
-			{ 2328.0f, 712.0f, "ah_scr_05", { "DemonEyeEnemy", "DemonEyeEnemy" }, false, false, 1 },
-			{ 3064.0f, 968.0f, "ah_scr_06", { "KernelEnemy" }, false, false, 1 },
-			{ 2680.0f, 1240.0f, "ah_scr_07", { "VampireBatEnemy", "VampireBatEnemy" }, false, false, 1 },
-			{ 376.0f, 3016.0f, "ah_cha_01", { "VampireBatEnemy", "DemonEyeEnemy" }, false, false, 2 },
-			{ 120.0f, 2952.0f, "ah_cha_02", { "MimicEnemy", "KeyeEnemy" }, true, false, 2 },
-			{ 168.0f, 2072.0f, "ah_cha_03", { "VampireBatEnemy", "VampireBatEnemy" }, false, false, 2 },
-			{ 536.0f, 2424.0f, "ah_cha_04", { "KernelEnemy", "WarlockEnemy" }, true, false, 2 },
-			{ 568.0f, 2088.0f, "ah_cha_05", { "DemonEyeEnemy" }, false, false, 2 },
-			{ 1848.0f, 2552.0f, "ah_gar_01", { "MimicEnemy", "MimicEnemy" }, false, false, 3 },
-			{ 2312.0f, 2200.0f, "ah_gar_02", { "KernelEnemy", "VampireBatEnemy" }, true, false, 3 },
-			{ 2008.0f, 2216.0f, "ah_gar_03", { "WarlockEnemy" }, false, false, 3 },
-			{ 3416.0f, 984.0f, "ah_gar_04", { "KeyeEnemy", "DemonEyeEnemy" }, true, false, 3 },
-			{ 1064.0f, 3032.0f, "ah_arc_01", { "WarlockEnemy", "KernelEnemy" }, false, false, 4 },
-			{ 1352.0f, 2952.0f, "ah_arc_02", { "WarlockEnemy", "WarlockEnemy" }, true, false, 4 },
-			{ 1608.0f, 2888.0f, "ah_arc_03", { "KeyeEnemy", "WarlockEnemy", "DemonEyeEnemy" }, false, false, 4 },
-			{ 2056.0f, 920.0f, "ah_scr_90", {  }, false, true, 1 },
-			{ 344.0f, 2600.0f, "ah_cha_90", {  }, false, true, 2 },
-			{ 2856.0f, 2328.0f, "ah_gar_90", {  }, false, true, 3 },
+			{ 424.0f, 936.0f, "ah_dya_01", { "DemonEyeEnemy" }, false, false, 0 },
+			{ -24.0f, 1480.0f, "ah_dya_02", { "KeyeEnemy", "DemonEyeEnemy" }, true, false, 0 },
+			{ 136.0f, 728.0f, "ah_dya_03", { "WarlockEnemy", "DemonEyeEnemy" }, false, false, 0 },
+			{ -696.0f, 824.0f, "ah_dya_04", { "KeyeEnemy" }, false, false, 0 },
+			{ -1032.0f, 888.0f, "ah_dya_05", { "WarlockEnemy" }, false, false, 0 },
+			{ 2360.0f, 280.0f, "ah_scr_01", { "KernelEnemy", "VampireBatEnemy" }, false, false, 1 },
+			{ 2808.0f, 776.0f, "ah_scr_02", { "MimicEnemy" }, false, false, 1 },
+			{ 2408.0f, 824.0f, "ah_scr_03", { "WarlockEnemy", "KernelEnemy" }, false, false, 1 },
+			{ 2936.0f, 424.0f, "ah_scr_04", { "KeyeEnemy", "MimicEnemy" }, true, false, 1 },
+			{ 2056.0f, 904.0f, "ah_scr_05", { "DemonEyeEnemy", "DemonEyeEnemy" }, false, false, 1 },
+			{ 2184.0f, 1256.0f, "ah_scr_06", { "KernelEnemy" }, false, false, 1 },
+			{ 3096.0f, 1048.0f, "ah_scr_07", { "VampireBatEnemy", "VampireBatEnemy" }, false, false, 1 },
+			{ 280.0f, 2760.0f, "ah_cha_01", { "VampireBatEnemy", "DemonEyeEnemy" }, false, false, 2 },
+			{ 152.0f, 2040.0f, "ah_cha_02", { "MimicEnemy", "KeyeEnemy" }, true, false, 2 },
+			{ 536.0f, 2312.0f, "ah_cha_03", { "VampireBatEnemy", "VampireBatEnemy" }, false, false, 2 },
+			{ 392.0f, 3000.0f, "ah_cha_04", { "KernelEnemy", "WarlockEnemy" }, true, false, 2 },
+			{ 488.0f, 2040.0f, "ah_cha_05", { "DemonEyeEnemy" }, false, false, 2 },
+			{ 1976.0f, 2600.0f, "ah_gar_01", { "MimicEnemy", "MimicEnemy" }, false, false, 3 },
+			{ 2264.0f, 536.0f, "ah_gar_02", { "KernelEnemy", "VampireBatEnemy" }, true, false, 3 },
+			{ 2264.0f, 2488.0f, "ah_gar_03", { "WarlockEnemy" }, false, false, 3 },
+			{ 3448.0f, 1080.0f, "ah_gar_04", { "KeyeEnemy", "DemonEyeEnemy" }, true, false, 3 },
+			{ 936.0f, 2904.0f, "ah_arc_01", { "WarlockEnemy", "KernelEnemy" }, false, false, 4 },
+			{ 1432.0f, 3096.0f, "ah_arc_02", { "WarlockEnemy", "WarlockEnemy" }, true, false, 4 },
+			{ 1688.0f, 2920.0f, "ah_arc_03", { "KeyeEnemy", "WarlockEnemy", "DemonEyeEnemy" }, false, false, 4 },
+			{ 1208.0f, 2952.0f, "ah_arc_04", { "MimicEnemy", "KernelEnemy" }, true, false, 4 },
+			{ 2840.0f, 1224.0f, "ah_scr_90", {  }, false, true, 1 },
+			{ 88.0f, 2968.0f, "ah_cha_90", {  }, false, true, 2 },
+			{ 2744.0f, 2424.0f, "ah_gar_90", {  }, false, true, 3 },
 		};
 		return list;
 	}

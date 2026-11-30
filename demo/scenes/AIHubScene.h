@@ -3,7 +3,8 @@
 
 namespace Demo {
 	// Chapter III: the AI Hub. Three landmark districts (Dyad / Script / Chatter) around a hub plaza, a garden, an
-	// underground archive and the sealed Context Gate that leads on to the boss world. The map and every position in
+	// underground archive and the sealed Context Gate that leads on to the boss world. Each landmark's door leads to
+	// AIHubInteriorScene, where its puzzle grants the key. The map and every position in
 	// AIHubLayout.h come from one generator, so districts mirror exactly about their own axis.
 	class AIHubScene : public WorldSceneBase {
 	public:
@@ -17,8 +18,11 @@ namespace Demo {
 		bool lastHatchEast = false;
 		std::vector<std::shared_ptr<sdlgf::RectangleCollider>> gateColliders;
 		float bgTime = 0.f;
+		// Keys earned in the interior scene arrive through the saved state; they are announced once the hub is on screen.
+		bool announced[3] = { false, false, false };
+		bool gateAnnounced = true;
+		float announceTimer = 0.f;
 
-		void GiveKey(Key which);
 		void OpenGate(bool announce);
 
 	public:
@@ -31,6 +35,7 @@ namespace Demo {
 
 	protected:
 		void OnInit() override;
+		void OnUpdate(unsigned long long deltaTime) override;
 		void OnDrawWorld(std::vector<DepthNode>& depthNodes, unsigned long long deltaTime) override;
 		void OnGenerateSaveData(nlohmann::json& outData) override;
 		void OnRestoreSaveData(const nlohmann::json& inData) override;

@@ -15,6 +15,7 @@
 #include "SecretPuzzleScene.h"
 #include "ThreadAlleyScene.h"
 #include "AIHubScene.h"
+#include "AIHubInteriorScene.h"
 #include "BossWorldScene.h"
 #include "QuestManager.h"
 #include "ScreenTransition.h"
@@ -38,6 +39,7 @@ namespace Demo {
 		add("SecretPuzzleScene", [=]() -> WorldSceneBase* { return new SecretPuzzleScene(game, sm, w, h); });
 		add("ThreadAlleyScene", [=]() -> WorldSceneBase* { return new ThreadAlleyScene(game, sm, w, h); });
 		add("AIHubScene", [=]() -> WorldSceneBase* { return new AIHubScene(game, sm, w, h); });
+		add("AIHubInteriorScene", [=]() -> WorldSceneBase* { return new AIHubInteriorScene(game, sm, w, h); });
 		add("BossWorldScene", [=]() -> WorldSceneBase* { return new BossWorldScene(game, sm, w, h); });
 	}
 
@@ -126,6 +128,32 @@ namespace Demo {
 			auto pending = std::make_shared<decltype(begin)>(std::move(begin));
 			transition.Cover(0.5f, [pending]() { (*pending)(); });
 		}
+	}
+
+	void SaveGameState::GiveAIHubKey(int which) {
+		auto* slot = FindWorld("AIHubScene");
+		if (slot == nullptr || !slot->hasState || which < 0 || which > 2) return;     // the hub always has a snapshot by the time its doors are used
+		auto& keys = slot->state["hub"]["keys"];
+		if (!keys.is_array()) keys = nlohmann::json::array();
+		while (keys.size() < 3) keys.push_back(false);
+		keys[which] = true;
+	}
+
+	std::vector<std::string> SaveGameState::WorldIds() const {
+		std::vector<std::string> ids;
+		for (const auto& slot : worlds) ids.push_back(slot.id);
+		return ids;
+	}
+
+	void SaveGameState::UnlockAllFastTravel() {
+		auto self = shared_from_this();
+		EnsureWorldOverviews([self]() {
+			auto* live = self->ResidentWorld();
+			if (live == nullptr) return;
+			for (const auto& overview : self->CollectWorldOverviews(*live)) {
+				for (const auto& sp : overview->savePoints) PlayerGlobalData::GetInstance()->UnlockSavePoint(sp.id);
+			}
+		});
 	}
 
 	bool SaveGameState::TravelTo(const std::string& sceneId, const Arrival& arrival) {

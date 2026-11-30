@@ -39,6 +39,8 @@ namespace Demo {
 		sdlgf::Vec2 cameraLastPlayerPos{ 0.f, 0.f };
 		sdlgf::Vec2 cameraLookOffset{ 0.f, 0.f };
 		float cameraZoomScale = 1.f;
+		bool cameraAnchored = false;                // a scene may pin the camera to a point instead of following the player
+		sdlgf::Vec2 cameraAnchor{ 0.f, 0.f };
 		bool followCamera = true;
 		bool isInvincible = false;
 		float timeSinceTurnedInvincible = 0.f;
@@ -108,6 +110,9 @@ namespace Demo {
 		void SetFollowCamera(bool followCamera);
 		// The sprint-zoom multiplier currently applied on top of the scene's base camera zoom (1 = none).
 		float GetCameraZoomScale() const { return cameraZoomScale; }
+		// Pins the camera to a world point (a room that should be seen whole) until ClearCameraAnchor.
+		void SetCameraAnchor(float x, float y) { cameraAnchored = true; cameraAnchor = { x, y }; }
+		void ClearCameraAnchor() { cameraAnchored = false; }
 		float GetVelocity() const;
 		float SetVelocity(float velocity);
 		bool TakeDamage(float damage, bool ignoreArmor = false) override;

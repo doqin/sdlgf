@@ -244,10 +244,11 @@ void Demo::Player::Update(unsigned long long deltaTime) {
 		cameraLookOffset.y += (velocity.y / fullSpeed * CAMERA_LOOK_AHEAD - cameraLookOffset.y) * lookK;
 
 		auto cameraPos = camera->GetPosition();
-		sdlgf::Vec2 vec{ playerPosX + cameraLookOffset.x - cameraPos.x, playerPosY + cameraLookOffset.y - cameraPos.y };
+		const sdlgf::Vec2 focus = cameraAnchored ? cameraAnchor : sdlgf::Vec2{ playerPosX + cameraLookOffset.x, playerPosY + cameraLookOffset.y };
+		sdlgf::Vec2 vec{ focus.x - cameraPos.x, focus.y - cameraPos.y };
 		const float distance = std::sqrt(vec.x * vec.x + vec.y * vec.y);
 		if (distance <= CAMERA_SNAP_MARGIN * 0.05f) {
-			camera->SetPosition(playerPosX + cameraLookOffset.x, playerPosY + cameraLookOffset.y);
+			camera->SetPosition(focus.x, focus.y);
 		}
 		else {
 			const float k = damp(CAMERA_FOLLOW_RATE, dt);

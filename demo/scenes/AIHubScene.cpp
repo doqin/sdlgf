@@ -2,6 +2,7 @@
 #include "SettingsManager.h"
 #include "AIHubScene.h"
 #include "AIHubLayout.h"
+#include "AIHubPuzzleData.h"
 #include "LocalizationManager.h"
 #include "CardShop.h"
 #include "ItemShop.h"
@@ -13,6 +14,7 @@
 #include "EnemyFactory.h"
 #include "EncounterGenerator.h"
 #include "MapBattleScene.h"
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -46,6 +48,15 @@ void Demo::AIHubScene::OnInit()
 		if (lastHatchEast) player->SetLocalPosition(AIHubLayout::FROM_ARCHIVE_E_X, AIHubLayout::FROM_ARCHIVE_E_Y);
 		else player->SetLocalPosition(AIHubLayout::FROM_ARCHIVE_W_X, AIHubLayout::FROM_ARCHIVE_W_Y);
 	});
+
+	// The enterable landmarks: a door trigger on each avenue under the facade leads into AIHubInteriorScene.
+	static const char* ENTER_LAYERS[3] = { "trigger_enter_dyad", "trigger_enter_script", "trigger_enter_chat" };
+	for (int i = 0; i < 3; ++i) {
+		RegisterPortalLayer(ENTER_LAYERS[i]);
+		map->SetAreaUpdateHandler(ENTER_LAYERS[i], [this, i](const sdlgf::Map::ObjectArea&) {
+			CreatePortalTransition("AIHubInteriorScene", AIHubPuzzleData::ROOMS[i].inX, AIHubPuzzleData::ROOMS[i].inY, "bgm_sky", 0.3f);
+		});
+	}
 
 	// ------------------------------------------------------------------ the sealed Context Gate
 	for (const auto& a : map->GetAreas("gate_door")) {
@@ -111,8 +122,8 @@ void Demo::AIHubScene::OnInit()
 		return npc;
 	};
 
-	// The three district keepers each hold one key for the Context Gate. TODO(puzzles): the district puzzles will
-	// grant these keys; until they exist the keeper hands the key over after talking.
+	// Each landmark holds one key for the Context Gate, earned by solving the puzzle in its interior (AIHubInteriorScene).
+	// The keepers only point the way; the interior hands the key over through the saved state.
 	using Line = std::pair<std::wstring, std::wstring>;   // speaker, text
 	const std::wstring player_ = Tr(L"Player");
 	auto keeper = [&](float x, float y, const NPCConfig& cfg, const std::wstring& name, Key which,
@@ -124,7 +135,7 @@ void Demo::AIHubScene::OnInit()
 				return nullptr;
 			}
 			for (const auto& line : before) self->AddLine(line.first, line.second);
-			return [this, which]() { GiveKey(which); };
+			return nullptr;
 		});
 	};
 
@@ -133,7 +144,7 @@ void Demo::AIHubScene::OnInit()
 		{ mirra, Tr(L"Welcome to the Assistant District. Every question you ask echoes twice here, once from each tower.") },
 		{ mirra, Tr(L"I keep the Mirror Key. It only answers to someone who can agree with their own reflection.") },
 		{ player_, Tr(L"Is that a riddle?") },
-		{ mirra, Tr(L"Everything here is, a little. Take it. Three keys open the Context Gate; the district will tell you the rest.") },
+		{ mirra, Tr(L"Everything here is, a little. Step through the glass arch into the Mirror Sanctum and teach your crates to live with their reflections. Three keys open the Context Gate.") },
 	}, Tr(L"The towers hum louder the closer the gate is to opening. Go on."));
 
 	const std::wstring quillon = Tr(L"Scribe Quillon");
@@ -141,14 +152,14 @@ void Demo::AIHubScene::OnInit()
 		{ quillon, Tr(L"Ah, a reader! Mind the margins: the Scriptorium forgets nothing, but it also remembers things that never happened.") },
 		{ quillon, Tr(L"I keep the Script Key. It's filed under \"Truth, mostly\".") },
 		{ player_, Tr(L"Mostly?") },
-		{ quillon, Tr(L"Take it. Three keys open the Context Gate; the district will tell you the rest.") },
+		{ quillon, Tr(L"The Reading Hall behind me holds six scrolls, each either honest or lying. Sort them out, show the ledger, and the key is yours. Three keys open the Context Gate.") },
 	}, Tr(L"Careful in the cloister. Not every footnote is true."));
 
 	const std::wstring echo = Tr(L"Echo");
 	keeper(NPC_CHAT_X, NPC_CHAT_Y, ahai, echo, KeyEcho, {
 		{ echo, Tr(L"Hi! Hello! Great to see you! You look wonderful, truly. Whatever you ask, the answer is yes.") },
 		{ player_, Tr(L"Even if it's wrong?") },
-		{ echo, Tr(L"Especially then! Here, have the Echo Key. I'd keep it, but I agree with whoever asked last.") },
+		{ echo, Tr(L"Especially then! The Auditorium has conversations scattered over its pads. Put them back in order and the Echo Key is yours. I'd keep it, but I agree with whoever asked last.") },
 	}, Tr(L"You're doing great! Everything you do is great! ...Please be careful, though."));
 
 	auto talker = [&](float x, float y, const NPCConfig& cfg, const std::wstring& name, const std::vector<std::wstring>& lines) {
@@ -181,13 +192,26 @@ void Demo::AIHubScene::OnInit()
 	drawBuffer->PushCommand(std::make_shared<TransitionCommand>(game, &this->uiCamera, 1.f, false));
 }
 
-void Demo::AIHubScene::GiveKey(Key which)
+void Demo::AIHubScene::OnUpdate(unsigned long long deltaTime)
 {
-	if (hasKey[which]) return;
-	hasKey[which] = true;
+	// Keys earned inside a landmark are announced one at a time once the hub is back on screen (the gate last).
+	if (isTransitioning || currentConversation) return;
+	announceTimer = (std::max)(0.f, announceTimer - static_cast<float>(deltaTime) * 0.001f);
+	if (announceTimer > 0.f || !popUpMessage) return;
 	static const wchar_t* names[3] = { L"You received the Mirror Key.", L"You received the Script Key.", L"You received the Echo Key." };
-	if (popUpMessage) popUpMessage->ShowMessage(Tr(names[which]), 4.0f);
-	if (hasKey[0] && hasKey[1] && hasKey[2]) OpenGate(true);
+	for (int i = 0; i < 3; ++i) {
+		if (hasKey[i] && !announced[i]) {
+			announced[i] = true;
+			popUpMessage->ShowMessage(Tr(names[i]), 4.0f);
+			announceTimer = 4.5f;
+			return;
+		}
+	}
+	if (gateOpen && !gateAnnounced) {
+		gateAnnounced = true;
+		popUpMessage->ShowMessage(Tr(L"All three keys turn. The Context Gate unseals."), 5.0f);
+		announceTimer = 5.5f;
+	}
 }
 
 void Demo::AIHubScene::OpenGate(bool announce)
@@ -196,7 +220,7 @@ void Demo::AIHubScene::OpenGate(bool announce)
 	// The door stays solid (the player never walks onto the door art); an open gate is drawn with its leaves slid
 	// apart, and the portal trigger sits on the steps in front of it.
 	gateOpen = true;
-	if (announce && popUpMessage) popUpMessage->ShowMessage(Tr(L"All three keys turn. The Context Gate unseals."), 5.0f);
+	gateAnnounced = !announce;     // OnUpdate shows the message once the hub is on screen
 }
 
 void Demo::AIHubScene::OnDrawWorld(std::vector<DepthNode>& depthNodes, unsigned long long deltaTime)
@@ -233,6 +257,7 @@ void Demo::AIHubScene::OnGenerateSaveData(nlohmann::json& outData)
 {
 	outData["hub"] = {
 		{ "keys", { hasKey[0], hasKey[1], hasKey[2] } },
+		{ "announced", { announced[0], announced[1], announced[2] } },
 		{ "gateOpen", gateOpen },
 	};
 }
@@ -244,7 +269,13 @@ void Demo::AIHubScene::OnRestoreSaveData(const nlohmann::json& inData)
 	if (h.contains("keys") && h["keys"].is_array()) {
 		for (int i = 0; i < 3 && i < static_cast<int>(h["keys"].size()); ++i) hasKey[i] = h["keys"][i].get<bool>();
 	}
-	if (h.value("gateOpen", false)) OpenGate(false);
+	if (h.contains("announced") && h["announced"].is_array()) {
+		for (int i = 0; i < 3 && i < static_cast<int>(h["announced"].size()); ++i) announced[i] = h["announced"][i].get<bool>();
+	}
+	// Saves from before the interiors existed have no "announced" list; their keys were already seen.
+	else for (int i = 0; i < 3; ++i) announced[i] = hasKey[i];
+	if (hasKey[0] && hasKey[1] && hasKey[2]) OpenGate(!h.value("gateOpen", false));
+	else if (h.value("gateOpen", false)) OpenGate(false);
 }
 
 void Demo::AIHubScene::DrawBackground(sdlgf::GraphicsDevice* gd, unsigned long long deltaTime)

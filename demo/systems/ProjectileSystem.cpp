@@ -521,7 +521,7 @@ void Demo::ProjectileSystem::Spawn(const std::shared_ptr<Player>& player, const 
 	MotionComponent motion{};
 	motion.behavior = desc.behavior;
 	motion.trajectory = desc.trajectory;
-	motion.velocity = desc.velocity;
+	motion.velocity = desc.velocity * speedScale;
 	motion.turnSpeed = desc.turnSpeed;
 	motion.amplitude = desc.amplitude;
 	motion.frequency = desc.frequency;
@@ -983,7 +983,7 @@ void Demo::ProjectileSystem::Update(unsigned long long deltaTime)
 		}
 
 		auto& combat = combats[i];
-		if (hasPlayerRect && EllipseOverlapsCircle(
+		if (hasPlayerRect && FadeAlpha(i) >= MIN_HARMFUL_ALPHA && EllipseOverlapsCircle(
 			playerRect.center, Player::BATTLE_HITBOX_RADIUS, tr.x, tr.y, tr.rotation,
 			combat.colliderWidth * 0.5f, combat.colliderHeight * 0.5f)) {
 			ApplyHit(*player, combat);
@@ -1046,6 +1046,21 @@ void Demo::ProjectileSystem::Update(unsigned long long deltaTime)
 			++i;
 		}
 	}
+}
+
+float Demo::ProjectileSystem::FadeAlpha(size_t index) const
+{
+	const auto& life = lifetimes[index];
+	// Time since the bullet became visible: from spawn for telegraphed ones, from launch otherwise.
+	const float age = life.elapsed - (renders[index].visibleDuringDelay ? 0.f : life.delay);
+	if (age < 0.f) {
+		return 1.f; // not shown yet; nothing to fade, and the existing delay rules apply unchanged
+	}
+	float alpha = (std::min)(1.f, age / FADE_IN_SEC);
+	if (life.decayTime != UNSPECIFIED) {
+		alpha = (std::min)(alpha, (std::max)(0.f, (life.decayTime - life.elapsed) / FADE_OUT_SEC));
+	}
+	return alpha;
 }
 
 void Demo::ProjectileSystem::Draw(sdlgf::GraphicsDevice* graphicsDevice, const sdlgf::Camera& camera, unsigned long long deltaTime)
@@ -1116,18 +1131,22 @@ void Demo::ProjectileSystem::Draw(sdlgf::GraphicsDevice* graphicsDevice, const s
 			batch.sprite->SetPosition(tr.x, tr.y);
 			batch.sprite->SetRotation(tr.rotation);
 			const auto& combat = combats[i];
+			const float fade = FadeAlpha(i);
+			const sdlgf::Color bodyTint = ScaleAlpha(0xFFFFFFFF, fade);
 			if (combat.hasStatusEffect) {
 				// A soft, pulsing halo in the status colour, drawn just under the sprite itself.
 				const float t = lifetimes[i].elapsed;
 				const sdlgf::Color color = CurrentStatusColor(combat.statusColor, combat.altStatusColor, combat.randomizeStatusEffect, t);
 				const float pulse = std::sin(t * 9.f) * 0.5f + 0.5f;
-				batch.sprite->SetColor(ScaleAlpha(color, 0.35f + 0.25f * pulse));
+				batch.sprite->SetColor(ScaleAlpha(color, (0.35f + 0.25f * pulse) * fade));
 				batch.sprite->SetScale(1.35f + 0.15f * pulse);
 				batch.sprite->Draw(camera, deltaTime);
 				batch.sprite->SetColor(0xFFFFFFFF);
 				batch.sprite->SetScale(1.f);
 			}
+			batch.sprite->SetColor(bodyTint);
 			batch.sprite->Draw(camera, deltaTime);
+			batch.sprite->SetColor(0xFFFFFFFF);
 		}
 		if (begun) {
 			batch.sprite->End();

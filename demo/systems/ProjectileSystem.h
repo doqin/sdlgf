@@ -350,6 +350,13 @@ namespace Demo {
 		float spawnSfxCooldown = 0.f;
 		float launchSfxCooldown = 0.f;
 		float sfxScale = 1.f; // multiplies spawn/launch volume; 0 mutes them
+		float speedScale = 1.f; // multiplies the velocity of every projectile spawned afterwards
+		// Bullets fade in when they appear and out when they expire, so nothing pops. A bullet that is
+		// still faint is also harmless, which keeps a bullet that spawns on the player from landing a hit.
+		static constexpr float FADE_IN_SEC = 0.18f;
+		static constexpr float FADE_OUT_SEC = 0.25f;
+		static constexpr float MIN_HARMFUL_ALPHA = 0.5f;
+		float FadeAlpha(size_t index) const;
 
 		std::vector<SpriteBatch> batches;
 		std::weak_ptr<Player> target;
@@ -368,6 +375,8 @@ namespace Demo {
 		void SetOwner(ICombatant* newOwner) { owner = newOwner; }
 		// Patterns that fire hundreds of bullets turn their spawn sounds down so they do not drone.
 		void SetSfxScale(float scale) { sfxScale = scale; }
+		// Multiplies the velocity of every projectile spawned after this call (bosses ramp it per phase).
+		void SetSpeedScale(float scale) { speedScale = scale; }
 		void Spawn(const std::shared_ptr<Player>& player, const ProjectileDesc& desc);
 		void Spawn(const std::shared_ptr<Player>& player, const LaserDesc& desc);
 		void Update(unsigned long long deltaTime);

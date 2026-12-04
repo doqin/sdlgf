@@ -5,6 +5,7 @@
 #include "PopUpMessage.h"
 #include "RNG.h"
 #include <algorithm>
+#include <utility>
 
 void Demo::KeyeproEnemy::Init(sdlgf::GraphicsDevice* graphicsDevice, sdlgf::Camera* camera) {
 	texture = graphicsDevice->GetAssets().GetTexture(L"assets/boss-Sheet.png");
@@ -19,6 +20,18 @@ void Demo::KeyeproEnemy::Init(sdlgf::GraphicsDevice* graphicsDevice, sdlgf::Came
 
 	SetGoldReward(static_cast<int>(std::round(GetMaxHealth())));
 	InitCardSpawnTrigger(camera, 128.f, 128.f);
+
+	BossMechanics::Config cfg;
+	cfg.phaseThresholds = { 0.66f, 0.33f };
+	cfg.signatureEvery = 3;
+	cfg.signatureEveryFinal = 2;
+	cfg.interruptFraction = 0.10f; // 60 of 600 HP
+	cfg.damagePerPhase = 0.20f;
+	cfg.speedPerPhase = 0.08f;
+	cfg.enrageTurn = 8;
+	cfg.signatureTiming = BossMechanics::SignatureTiming::Before;
+	cfg.signatureTimingFinal = BossMechanics::SignatureTiming::During;   // the last phase layers it over a pattern
+	ConfigureBoss(cfg);
 }
 
 void Demo::KeyeproEnemy::Draw(sdlgf::GraphicsDevice* graphicsDevice, sdlgf::Camera* camera, unsigned long long deltaTime) {
@@ -58,6 +71,7 @@ int Demo::KeyeproEnemy::GetRandomPattern() {
 
 void Demo::KeyeproEnemy::OnTurnBegin(std::shared_ptr<Player> player, std::shared_ptr<PopUpMessage> popUpMessage, int currentTurn, std::vector<std::shared_ptr<IEnemy>>* enemies, sdlgf::GraphicsDevice* graphicsDevice, sdlgf::Camera* camera) {
 	this->player = player;
+	BossTurnBegin(currentTurn);
 
 	float desperato = 1.f - static_cast<float>(this->GetHealth()) / static_cast<float>(this->GetMaxHealth()); // Desperation factor, ranges from 0 to 1 as health decreases
 
@@ -65,7 +79,8 @@ void Demo::KeyeproEnemy::OnTurnBegin(std::shared_ptr<Player> player, std::shared
 		// The boss only calls for help once it is at half health or lower, and ever more
 		// readily as it gets closer to death.
 		constexpr float MINION_PHASE_DESPERATION = 0.5f;
-		if (desperato >= MINION_PHASE_DESPERATION && RNG::Range(0.f, 1.f) <= desperato) {
+		const bool forced = std::exchange(forceMinionSpawn, false);   // a phase change always calls for help
+		if (forced || (desperato >= MINION_PHASE_DESPERATION && RNG::Range(0.f, 1.f) <= desperato)) {
 			size_t keyeCount = 0;
 			for (const auto& enemy : *enemies) {
 				if (!enemy || enemy->IsDead())
@@ -155,16 +170,30 @@ void Demo::KeyeproEnemy::StartAttack(std::shared_ptr<Player> player, std::vector
 	patternPace = 1.f + PACE_PER_MINION * (std::min)(minionCount, MAX_EASED_MINIONS);
 
 	if (enemies != nullptr && graphicsDevice != nullptr && camera != nullptr) {
-		int patternId = GetSmartRandomPattern(1, 5);
-		// Patterns that fire a bullet every few frames would drone on if each one pinged,
-		// so they play their spawn sounds quietly or not at all.
-		constexpr float SFX_BY_PATTERN[] = { 0.f, 0.3f, 0.5f, 0.5f, 0.6f, 0.f };
-		projectiles.SetSfxScale(SFX_BY_PATTERN[patternId]);
-		if (patternId == 1) PatternTargetedSniping(baseDamage);
-		else if (patternId == 2) PatternEcholocation(baseDamage);
-		else if (patternId == 3) PatternSwoopBite(baseDamage);
-		else if (patternId == 4) PatternShatterVolley(baseDamage);
-		else if (patternId == 5) PatternFanning(CalculateOutgoingDamage(1.f));
+		RunBossAttack(
+			[this, player](float scale) {   // signature: Root Access
+				PushSignatureStep([this]() {
+					if (onRequestLockCard) onRequestLockCard(3);
+					if (auto lock = this->player.lock()) lock->AddModifier(ModifierType::EnergyDrain, 2, 1.0f, false, 0, this);
+				});
+				SignatureRootAccess(CalculateOutgoingDamage(5.f * scale));
+			},
+			[this, baseDamage](float scale) {
+				const float scaledBase = baseDamage * scale;
+				// Phase 2 adds Brute Force, phase 3 adds Kernel Panic.
+				int patternId = GetSmartRandomPattern(1, 5 + (std::min)(bossPhase, 2));
+				// Patterns that fire a bullet every few frames would drone on if each one pinged,
+				// so they play their spawn sounds quietly or not at all.
+				constexpr float SFX_BY_PATTERN[] = { 0.f, 0.3f, 0.5f, 0.5f, 0.6f, 0.f, 0.4f, 0.3f };
+				projectiles.SetSfxScale(SFX_BY_PATTERN[patternId]);
+				if (patternId == 1) PatternTargetedSniping(scaledBase);
+				else if (patternId == 2) PatternEcholocation(scaledBase);
+				else if (patternId == 3) PatternSwoopBite(scaledBase);
+				else if (patternId == 4) PatternShatterVolley(scaledBase);
+				else if (patternId == 5) PatternFanning(CalculateOutgoingDamage(1.f * scale));
+				else if (patternId == 6) PatternBruteForce(scaledBase);
+				else PatternKernelPanic(scaledBase);
+			});
 	}
 }
 
@@ -456,4 +485,129 @@ void Demo::KeyeproEnemy::PatternFanning(float projDamage)
 		commandBuffer.PushCommand(std::make_shared<sdlgf::DelayCommand>(DELAY_BETWEEN_WAVES));
 	}
 
+}
+
+namespace {
+	constexpr float KEYEPRO_PI = 3.14159265359f;
+}
+
+// "Root Access" - signature. A blade of laser sweeps around the arena centre, one telegraphed step after
+// another, so the safe spot is always just ahead of it. In the last phase a second blade trails it at
+// right angles.
+void Demo::KeyeproEnemy::SignatureRootAccess(float damage)
+{
+	constexpr int STEPS = 14;
+	constexpr float STEP_ANGLE = 0.23f;
+	constexpr float STEP_DELAY = 0.26f;
+	constexpr float WARN = 0.8f;
+	constexpr float FIRE = 0.3f;
+	constexpr float LENGTH = 560.f;
+	constexpr float THICKNESS = 20.f;
+	const bool twoBlades = bossPhase >= 2;
+	const float start = RNG::Range(0.f, KEYEPRO_PI);
+	const float direction = (RNG::Range(1, 2) == 1) ? 1.f : -1.f;
+
+	std::weak_ptr<Player> weakTarget = player;
+	patternBuffer->PushCommand(std::make_shared<sdlgf::CustomCommand>([this, weakTarget, damage, twoBlades, start, direction](std::function<void(void)> markFinished) {
+		if (auto lock = weakTarget.lock()) {
+			for (int i = 0; i < STEPS; ++i) {
+				for (int blade = 0; blade < (twoBlades ? 2 : 1); ++blade) {
+					const float angle = start + direction * i * STEP_ANGLE + blade * (KEYEPRO_PI * 0.5f);
+					LaserDesc beam(0.f, 0.f, angle, LENGTH);
+					beam.SetThickness(THICKNESS).SetGlowThickness(THICKNESS).SetDelay(i * STEP_DELAY + blade * STEP_DELAY * 0.5f)
+						.SetWarnTime(WARN).SetFireTime(FIRE).SetDamage(damage)
+						.SetColors(COLOR_ARGB(150, 200, 80, 255), COLOR_ARGB(120, 140, 40, 255), 0xFFFFFFFF);
+					beam.warnThickness = 6.f;
+					projectiles.Spawn(lock, beam);
+				}
+			}
+		}
+		markFinished();
+		}));
+	patternBuffer->PushCommand(std::make_shared<sdlgf::DelayCommand>((STEPS - 1) * STEP_DELAY + STEP_DELAY * 0.5f + WARN + FIRE + 0.2f));
+}
+
+// "Brute Force" (phase 2) - walls of bullets alternate between falling and sliding in, each with a
+// three-lane gap that hops. The player has to read which axis is coming next.
+void Demo::KeyeproEnemy::PatternBruteForce(float projDamage)
+{
+	constexpr int LANES = 12;
+	constexpr int GAP = 3;
+	constexpr float SPAN = 256.f;
+	constexpr float STEP = SPAN / (LANES - 1);
+	constexpr float SPAWN = 270.f;
+	constexpr float SPEED = 200.f;
+	const int waves = ScaleCount(12);
+
+	int gap = RNG::Range(0, LANES - GAP);
+	for (int w = 0; w < waves; ++w) {
+		const bool vertical = (w % 2 == 0);
+		const int thisGap = gap;
+		commandBuffer.PushCommand(std::make_shared<sdlgf::CustomCommand>([this, projDamage, vertical, thisGap](std::function<void(void)> markFinished) {
+			if (auto lock = this->player.lock(); lock && this->HasBulletRoom(LANES)) {
+				for (int c = 0; c < LANES; ++c) {
+					if (c >= thisGap && c < thisGap + GAP) continue;
+					const float lane = -SPAN * 0.5f + c * STEP;
+					projectiles.Spawn(
+						lock,
+						ProjectileDesc(projTexture, projFrames, 12, 16, 16, 16, 16, vertical ? lane : -SPAWN, vertical ? -SPAWN : lane)
+						.SetTrajectory(vertical ? sdlgf::Vec2(0.f, 1.f) : sdlgf::Vec2(1.f, 0.f))
+						.SetVelocity(SPEED)
+						.SetDecayTime(3.2f)
+						.SetDamage(projDamage)
+					);
+				}
+			}
+			markFinished();
+			}));
+		gap = std::clamp(gap + RNG::Range(-4, 4), 0, LANES - GAP);
+		commandBuffer.PushCommand(std::make_shared<sdlgf::DelayCommand>(0.8f * patternPace));
+	}
+}
+
+// "Kernel Panic" (phase 3) - four arms of bullets wind inward from outside the arena in a slow spiral,
+// with an aimed bullet thrown in now and then to punish drifting along the spiral.
+void Demo::KeyeproEnemy::PatternKernelPanic(float projDamage)
+{
+	constexpr int ARMS = 4;
+	constexpr float RADIUS = 175.f;
+	constexpr float SWIRL = 0.55f;          // how far each bullet's heading is rotated off straight-in
+	constexpr float SPEED = 135.f;
+	const int ticks = ScaleCount(50);
+
+	auto angle = std::make_shared<float>(RNG::Range(0.f, KEYEPRO_PI * 2.f));
+	for (int t = 0; t < ticks; ++t) {
+		commandBuffer.PushCommand(std::make_shared<sdlgf::CustomCommand>([this, projDamage, angle, t](std::function<void(void)> markFinished) {
+			if (auto lock = this->player.lock(); lock && this->HasBulletRoom(ARMS + 1)) {
+				for (int arm = 0; arm < ARMS; ++arm) {
+					const float a = *angle + arm * (KEYEPRO_PI * 2.f / ARMS);
+					const float inX = -std::cos(a), inY = -std::sin(a);
+					const sdlgf::Vec2 dir(inX * std::cos(SWIRL) - inY * std::sin(SWIRL), inX * std::sin(SWIRL) + inY * std::cos(SWIRL));
+					projectiles.Spawn(
+						lock,
+						ProjectileDesc(projTexture, projFrames, 12, 16, 16, 16, 16, std::cos(a) * RADIUS, std::sin(a) * RADIUS)
+						.SetTrajectory(dir)
+						.SetVelocity(SPEED)
+						.SetDecayTime(2.0f)
+						.SetDamage(projDamage)
+					);
+				}
+				if (t % 10 == 9) {
+					auto [px, py] = lock->GetWorldPosition();
+					const float sx = std::cos(*angle) * RADIUS, sy = std::sin(*angle) * RADIUS;
+					projectiles.Spawn(
+						lock,
+						ProjectileDesc(projTexture, projFrames, 12, 16, 16, 16, 16, sx, sy)
+						.SetTargetPosition(px, py)
+						.SetVelocity(270.f)
+						.SetDecayTime(2.5f)
+						.SetDamage(projDamage)
+					);
+				}
+				*angle += 0.42f;
+			}
+			markFinished();
+			}));
+		commandBuffer.PushCommand(std::make_shared<sdlgf::DelayCommand>(0.12f * patternPace));
+	}
 }

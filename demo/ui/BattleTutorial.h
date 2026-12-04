@@ -3,6 +3,7 @@
 #include <memory>
 #include <deque>
 #include "TextIconButton.h" 
+#include "BossMechanics.h"
 
 namespace Demo {
 	// Snapshot of battle state the tutorial inspects each frame to decide which contextual
@@ -16,6 +17,10 @@ namespace Demo {
 		bool inEnemyAttackPhase = false;     // State::EnemyAttack (dodging projectiles)
 		bool nonPersistentCardInHand = false;
 		bool limitedUseCardInHand = false;
+		bool inPlanning = false;             // PlayerStandBy or PlayerAttack: the player is not dodging
+		int  bossPhase = 0;
+		bool bossSignatureArmed = false;
+		int  bossEnrageTurn = 0;             // 0 = no boss or it never enrages
 	};
 
 	// The first-battle walkthrough. Nine pre-composed panels live stacked in assets/tutorial-notext.png;
@@ -42,7 +47,15 @@ namespace Demo {
 			unsigned long long deltaTime);
 
 		// Queue all nine panels in teaching order (used by the Guide button). Ignores what was already shown.
-		void ReplayAll();
+		void ReplayAll(bool includeBoss = false);
+
+		// Boss steps are off by default. `seenMask` (BossMechanics::TutorialBit) marks panels already shown.
+		void EnableBossSteps(int seenMask);
+		bool BossStepsEnabled() const { return bossEnabled; }
+		// Which boss panels have been queued so far, as BossMechanics::TutorialBit flags.
+		int GetBossSeenMask() const;
+		// For a boss-only instance (no first-battle walkthrough): never queue the card-programming steps.
+		void MarkBasicStepsHandled();
 		// Drop every pending panel and mark all of them as handled so none reappears.
 		void Skip();
 	private:
@@ -57,6 +70,11 @@ namespace Demo {
 			STEP_EXECUTE,        // panel 4 - press Execute
 			STEP_CYCLE,          // panel 6 - the main block's 3-turn cycle
 		STEP_DODGE,          // enemy phase - dodge the projectiles (separate image)
+		STEP_BOSS_PHASES,       // boss bar notches
+		STEP_BOSS_SIGNATURE,    // laser lanes, find the gap
+		STEP_BOSS_INTERRUPT,    // fill the meter
+		STEP_BOSS_PHASE_SHIFT,  // new phase entered
+		STEP_BOSS_ENRAGE,       // enrage incoming
 			STEP_COUNT
 		};
 		// Source row of each panel in assets/tutorial-notext.png (the sheet is 192px wide). The
@@ -69,6 +87,8 @@ namespace Demo {
 		static const PanelRect PANELS[STEP_COUNT];
 
 		void TryQueue(Step s, bool condition);
+		void DrawBossArt(Step s, sdlgf::GraphicsDevice* gd, sdlgf::Camera& cam, sdlgf::FontSprite* fs, float top, unsigned long long deltaTime);
+		bool bossEnabled = false;
 
 		void EnsureSkipButton(sdlgf::Camera& uiCamera);
 

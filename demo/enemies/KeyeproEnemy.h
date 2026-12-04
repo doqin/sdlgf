@@ -34,6 +34,15 @@ namespace Demo {
         void PatternSwoopBite(float projDamage);
         void PatternShatterVolley(float projDamage);
         void PatternFanning(float projDamage);
+        void PatternBruteForce(float projDamage);     // phase 2: crossing walls of bullets with a moving gap
+        void PatternKernelPanic(float projDamage);    // phase 3: four spiral arms winding inward
+        void SignatureRootAccess(float damage);       // rotating laser blade(s)
+
+        // Set when a phase begins: the next OnTurnBegin summons a minion regardless of desperation.
+        bool forceMinionSpawn = false;
+    protected:
+        void OnBossPhaseEnter(int phase) override { (void)phase; forceMinionSpawn = true; }
+    private:
     public:
         using EnemyBase<KeyeproEnemy>::EnemyBase;
         void Init(sdlgf::GraphicsDevice* graphicsDevice, sdlgf::Camera* camera);

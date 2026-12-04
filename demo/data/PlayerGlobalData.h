@@ -34,6 +34,8 @@ namespace Demo {
 		// Set once the player has been walked through the first battle, so the walkthrough
 		// never replays. Persisted with the save.
 		bool seenBattleTutorial = false;
+		// Which boss tutorial panels (BossMechanics::TutorialBit) the player has already seen.
+		int bossTutorialMask = 0;
 		bool seenGearTutorial = false;
 		std::vector<std::string> unlockedSavePoints;
 		PlayerGlobalData() { Reset(); }
@@ -58,6 +60,8 @@ namespace Demo {
 		void ToggleShowGearOnMap() { showGearOnMap = !showGearOnMap; }
 
 		bool HasSeenBattleTutorial() const { return seenBattleTutorial; }
+		int GetBossTutorialMask() const { return bossTutorialMask; }
+		void SetBossTutorialMask(int mask) { bossTutorialMask = mask; }
 		void SetSeenBattleTutorial(bool seen) { seenBattleTutorial = seen; }
 		bool HasSeenGearTutorial() const { return seenGearTutorial; }
 		void SetSeenGearTutorial(bool seen) { seenGearTutorial = seen; }

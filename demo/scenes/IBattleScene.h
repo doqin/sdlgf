@@ -276,6 +276,8 @@ namespace Demo {
 		std::string customBGMName;
 
 		void CreateEnemyCard(std::shared_ptr<IEnemy> enemy);
+		// Boss fights only: queues the boss tutorial panels the player has not seen yet.
+		void EnableBossTutorial();
 		void StartBattle();
 		// Locks a random available card (hand first, then queued/draw pile) for the given turns.
 		void LockRandomCard(int turns);
@@ -416,6 +418,7 @@ namespace Demo {
 		void ComputeProjectedDamage(std::unordered_map<IEnemy*, float>& out);
 		// That total, drawn at each enemy's bottom-left through the attack phase.
 		void DrawProjectedDamage(unsigned long long deltaTime);
+		void DrawBossBar(sdlgf::GraphicsDevice* gd, unsigned long long deltaTime);
 		void DrawHealthAndDefenseBar(const float y, sdlgf::GraphicsDevice* gd, const float extraH = 0.f, const float minContentW = 0.f);
 		void DrawTooltip(std::wstring& activeTooltipText, float screenX, float screenY, sdlgf::GraphicsDevice* gd);
 		void DrawModifierIcons(const float x, const float y, sdlgf::GraphicsDevice* gd);

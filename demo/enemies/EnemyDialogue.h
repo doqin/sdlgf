@@ -13,6 +13,9 @@ namespace Demo::EnemyDialogue {
 		// Ability popup text, exactly as the enemy passes it to Tr() in CastAbility -> what the enemy
 		// says instead. A matching ability shows this line in the speech bubble instead of the popup.
 		std::vector<std::pair<std::wstring, std::wstring>> abilities;
+		std::vector<std::wstring> phase;  // said on entering phase 2, 3...; the last one repeats if there are fewer lines than phases
+		std::wstring charge;              // said on the turn the signature attack is armed
+		std::wstring interrupted;         // said when the player cancels it
 	};
 
 	// Lines for an enemy type, named like EnemyFactory ("SpamEnemy", "KeyeEnemy", ...).

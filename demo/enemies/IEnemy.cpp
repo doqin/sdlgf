@@ -49,6 +49,7 @@ void Demo::IEnemy::Update(unsigned long long deltaTime)
 	projectiles.Update(deltaTime);
 	commandBuffer.Update(deltaTime);
 	animationBuffer.Update(deltaTime);
+	signatureBuffer.Update(deltaTime);
 	UpdateDeath(deltaTime);
 	UpdateDebuffEffects(deltaTime);
 }
@@ -520,6 +521,7 @@ bool Demo::IEnemy::TakeDamage(float damage, bool ignoreArmor)
 	// Vulnerable/Weak can leave fractions; health is shown rounded, so a leftover 0.25 would read as 0 HP but alive.
 	const int actualDamage = static_cast<int>(std::round(CalculateActualDamage(damage, ignoreArmor)));
 	health -= actualDamage;
+	damageTakenThisTurn += actualDamage;
 	if (health < 0) health = 0;
 	CheckHurtLine();
 
@@ -609,7 +611,7 @@ void Demo::IEnemy::SetState(bool isOnStandby)
 bool Demo::IEnemy::IsDoneAttacking()
 {
 	const bool deathDone = !isDying || deathTimer >= DEATH_DURATION_MS;
-	return !commandBuffer.IsBusy() && !animationBuffer.IsBusy() && projectiles.IsEmpty() && hitImpactSprites.empty() && deathDone;
+	return !commandBuffer.IsBusy() && !animationBuffer.IsBusy() && !signatureBuffer.IsBusy() && projectiles.IsEmpty() && hitImpactSprites.empty() && deathDone;
 }
 
 int Demo::IEnemy::GetSmartRandomPattern(const int&& minPattern, const int&& maxPattern)
@@ -813,4 +815,117 @@ bool Demo::IEnemy::SayPendingAbilityLines()
 	for (const auto& line : pendingAbilityLines) Say(line);
 	pendingAbilityLines.clear();
 	return hadLines;
+}
+
+void Demo::IEnemy::ConfigureBoss(const BossMechanics::Config& cfg)
+{
+	isBoss = true;
+	bossCfg = cfg;
+	bossPhase = 0;
+	signatureArmed = false;
+	damageTakenThisTurn = 0;
+	signatureCountdown = BossMechanics::SignatureInterval(cfg, 0);
+}
+
+void Demo::IEnemy::BossTurnBegin(int currentTurn)
+{
+	if (!isBoss || IsDead()) return;
+	damageTakenThisTurn = 0;
+	const auto* dialogue = GetDialogue();
+
+	const int phase = BossMechanics::NextPhase(bossPhase, GetHealth(), GetMaxHealth(), bossCfg.phaseThresholds);
+	if (phase > bossPhase) {
+		bossPhase = phase;
+		if (onRequestBanner) onRequestBanner(Tr(L"PHASE ") + std::to_wstring(bossPhase + 1), 0xFFFF6A3C, 1100.f);
+		if (dialogue && !dialogue->phase.empty()) {
+			Say(dialogue->phase[(std::min)(static_cast<size_t>(bossPhase - 1), dialogue->phase.size() - 1)]);
+		}
+		OnBossPhaseEnter(bossPhase);
+	}
+
+	const int enrage = BossMechanics::EnrageStacks(currentTurn, bossCfg.enrageTurn);
+	if (enrage > 0) {
+		// Stacking: value adds each turn, duration refreshes. Duration 2 survives the EndOfRound tick.
+		AddStackingModifier(ModifierType::BuffDamage, 2, 1.f, true);
+		if (enrage == 1 && onRequestBanner) onRequestBanner(Tr(L"ENRAGED!"), 0xFFFF3030, 1100.f);
+	}
+
+	signatureArmed = BossMechanics::TickSignature(signatureCountdown, bossCfg, bossPhase);
+	if (signatureArmed) {
+		interruptThreshold = BossMechanics::InterruptThreshold(GetMaxHealth(), bossCfg.interruptFraction);
+		if (dialogue && !dialogue->charge.empty()) Say(dialogue->charge);
+	}
+}
+
+void Demo::IEnemy::PushSignatureStep(std::function<void()> fn)
+{
+	patternBuffer->PushCommand(std::make_shared<sdlgf::CustomCommand>([fn](std::function<void(void)> markFinished) {
+		if (fn) fn();
+		markFinished();
+	}));
+}
+
+void Demo::IEnemy::RunBossAttack(const std::function<void(float)>& signature, const std::function<void(float)>& ordinary)
+{
+	constexpr float DURING_START_DELAY = 1.5f; // the ordinary pattern gets a head start before a "during" signature joins in
+	const float scale = BossMechanics::PhaseDamageScale(bossPhase, bossCfg.damagePerPhase);
+	projectiles.SetSpeedScale(BossMechanics::PhaseSpeedScale(bossPhase, bossCfg.speedPerPhase));
+
+	bool runSignature = false;
+	if (signatureArmed) {
+		signatureArmed = false;
+		if (BossMechanics::WasInterrupted(damageTakenThisTurn, interruptThreshold)) {
+			if (onRequestBanner) onRequestBanner(Tr(L"INTERRUPTED!"), 0xFF7CFF8A, 900.f);
+			const auto* dialogue = GetDialogue();
+			if (dialogue && !dialogue->interrupted.empty()) Say(dialogue->interrupted);
+		}
+		else {
+			runSignature = signature != nullptr;
+		}
+	}
+
+	const auto timing = BossMechanics::SignatureTimingFor(bossCfg, bossPhase);
+	if (runSignature && timing == BossMechanics::SignatureTiming::Before) signature(scale);
+	if (ordinary) ordinary(scale);
+	if (runSignature && timing == BossMechanics::SignatureTiming::After) signature(scale);
+	if (runSignature && timing == BossMechanics::SignatureTiming::During) {
+		signatureBuffer.PushCommand(std::make_shared<sdlgf::DelayCommand>(DURING_START_DELAY));
+		patternBuffer = &signatureBuffer;
+		signature(scale);
+		patternBuffer = &commandBuffer;
+	}
+}
+
+void Demo::IEnemy::PatternBeamSweep(const std::shared_ptr<Player>& target, const BeamSweepParams& p)
+{
+	constexpr float ARENA = 256.f;
+	const float pitch = ARENA / static_cast<float>(p.lanes);
+	std::weak_ptr<Player> weakTarget = target;
+	int gap = RNG::Range(0, p.lanes - p.gapLanes);
+
+	for (int round = 0; round < p.rounds; ++round) {
+		const int thisGap = gap;
+		patternBuffer->PushCommand(std::make_shared<sdlgf::CustomCommand>([this, weakTarget, p, pitch, thisGap](std::function<void(void)> markFinished) {
+			if (auto lock = weakTarget.lock()) {
+				for (int lane = 0; lane < p.lanes; ++lane) {
+					if (lane >= thisGap && lane < thisGap + p.gapLanes) continue;
+					const float centre = -ARENA * 0.5f + (static_cast<float>(lane) + 0.5f) * pitch;
+					LaserDesc beam = p.vertical ? LaserDesc::Vertical(centre, 0.f, ARENA + 64.f)
+					                            : LaserDesc::Horizontal(centre, 0.f, ARENA + 64.f);
+					beam.SetThickness(pitch).SetGlowThickness(pitch).SetWarnTime(p.warn).SetFireTime(p.fire)
+						.SetDamage(p.damage).SetColors(p.warnColor, p.glowColor, p.coreColor);
+					beam.warnThickness = pitch * 0.5f;
+					projectiles.Spawn(lock, beam);
+				}
+			}
+			markFinished();
+		}));
+		// Hop the gap at least two lanes so the player has to move, never off the arena.
+		int next = gap;
+		for (int tries = 0; tries < 6 && std::abs(next - gap) < 2; ++tries) next = RNG::Range(0, p.lanes - p.gapLanes);
+		gap = next;
+		if (round + 1 < p.rounds) patternBuffer->PushCommand(std::make_shared<sdlgf::DelayCommand>(p.stride));
+	}
+	// Hold the buffer until the last round has finished, so the ordinary pattern starts clean.
+	patternBuffer->PushCommand(std::make_shared<sdlgf::DelayCommand>(p.warn + p.fire + 0.2f));
 }

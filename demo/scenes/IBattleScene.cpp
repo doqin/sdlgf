@@ -199,6 +199,18 @@ void Demo::IBattleScene::WireEnemyCallbacks(const std::shared_ptr<IEnemy>& enemy
 		}
 	});
 	enemy->SetOnRequestVisionDebuff([this](int turns) { this->ApplyVisionDebuff(turns); });
+	enemy->SetOnRequestBanner([this](const std::wstring& text, sdlgf::Color color, float holdMs) { this->StartResultBanner(text, color, holdMs); });
+}
+
+void Demo::IBattleScene::EnableBossTutorial() {
+	if (battleMenu) battleMenu->SetBossGuide(true);   // the Guide button always lists the boss panels in a boss fight
+	auto* globals = PlayerGlobalData::GetInstance();
+	if ((globals->GetBossTutorialMask() & BossMechanics::TUT_ALL) == BossMechanics::TUT_ALL) return;
+	if (!battleTutorial) {
+		battleTutorial = std::make_shared<BattleTutorial>(game->GetGraphicsDevice(), font);
+		battleTutorial->MarkBasicStepsHandled();   // boss-only instance: the first-battle walkthrough is not replayed
+	}
+	battleTutorial->EnableBossSteps(globals->GetBossTutorialMask());
 }
 
 void Demo::IBattleScene::FlushPendingEnemies() {
@@ -2928,6 +2940,57 @@ void Demo::IBattleScene::DrawHealthAndDefenseBar(const float y, sdlgf::GraphicsD
 	}
 }
 
+void Demo::IBattleScene::DrawBossBar(sdlgf::GraphicsDevice* gd, unsigned long long deltaTime) {
+	std::shared_ptr<IEnemy> boss;
+	for (const auto& enemy : enemies) {
+		if (enemy && enemy->IsBoss() && !enemy->IsDead()) { boss = enemy; break; }
+	}
+	if (!boss) return;
+
+	// Top-left corner: pop-up messages stack down the top centre, so the bar must stay out of their way.
+	constexpr float BAR_W = 220.f, BAR_H = 14.f, OUTLINE = 2.f, MARGIN = 16.f;
+	constexpr sdlgf::Color OUTLINE_C = 0xFF141410, BACK_C = 0xFF3A1C1C, FILL_C = 0xFFD8402C, NOTCH_C = 0xFFF0EEDA;
+	const float screenH = static_cast<float>(game->GetVirtualHeight());
+	const float x = -static_cast<float>(game->GetVirtualWidth()) / 2.f + MARGIN;
+	// Caption on top, then the bar, then the meter: all of it ends above the card hand's first row.
+	const float y = -screenH / 2.f + 26.f;
+	const float fraction = static_cast<float>(boss->GetHealth()) / static_cast<float>((std::max)(1, boss->GetMaxHealth()));
+
+	gd->SetAlphaBlending(true);
+	gd->DrawRectangle(this->uiCamera, x - OUTLINE, y - OUTLINE, BAR_W + 2.f * OUTLINE, BAR_H + 2.f * OUTLINE, OUTLINE_C, true);
+	gd->DrawRectangle(this->uiCamera, x, y, BAR_W, BAR_H, BACK_C, true);
+	gd->DrawRectangle(this->uiCamera, x, y, BAR_W * (std::max)(0.f, fraction), BAR_H, FILL_C, true);
+	for (float threshold : boss->GetBossPhaseThresholds()) {
+		gd->DrawRectangle(this->uiCamera, x + BAR_W * threshold - 1.f, y - 4.f, 2.f, BAR_H + 8.f, NOTCH_C, true);
+	}
+
+	// Meter: only while the player is planning, and only on a turn the signature is armed.
+	const bool planning = state == State::PlayerStandBy || state == State::PlayerAttack || state == State::PlayerUseGearTargeting;
+	std::wstring caption;
+	const float captionY = -screenH / 2.f + 4.f;
+	if (planning && boss->IsSignatureArmed()) {
+		const float have = static_cast<float>((std::min)(boss->GetDamageTakenThisTurn(), boss->GetInterruptThreshold()));
+		const float need = static_cast<float>((std::max)(1, boss->GetInterruptThreshold()));
+		const float my = y + BAR_H + 6.f;
+		gd->DrawRectangle(this->uiCamera, x - OUTLINE, my - OUTLINE, BAR_W + 2.f * OUTLINE, 10.f + 2.f * OUTLINE, OUTLINE_C, true);
+		gd->DrawRectangle(this->uiCamera, x, my, BAR_W, 10.f, 0xFF1C2A3A, true);
+		gd->DrawRectangle(this->uiCamera, x, my, BAR_W * (have / need), 10.f, have >= need ? 0xFF7CFF8A : 0xFF9AE6FF, true);
+		caption = Tr(L"Interrupt: ") + std::to_wstring(static_cast<int>(have)) + L" / " + std::to_wstring(static_cast<int>(need));
+	}
+	else if (planning && boss->GetTurnsUntilSignature() > 0) {
+		caption = Tr(L"Signature in ") + std::to_wstring(boss->GetTurnsUntilSignature()) + (boss->GetTurnsUntilSignature() == 1 ? Tr(L" turn") : Tr(L" turns"));
+	}
+	if (!caption.empty()) {
+		fontSprite->Begin();
+		fontSprite->SetOutline(true, 0xFF000000, 2.f);
+		fontSprite->SetText(caption);
+		fontSprite->SetPosition(x, captionY);
+		fontSprite->Draw(uiCamera, deltaTime);
+		fontSprite->End();
+		fontSprite->SetOutline(false);
+	}
+}
+
 void Demo::IBattleScene::DrawTooltip(std::wstring& activeTooltipText, float screenX, float screenY, sdlgf::GraphicsDevice* gd) {
 	fontSprite->SetText(std::move(activeTooltipText));
 	float tooltipWidth = fontSprite->GetWidth() + 8.f;
@@ -3598,7 +3661,8 @@ void Demo::IBattleScene::Update(unsigned long long deltaTime) {
 	}
 
 	if (battlePlayer) SyncHpAnim(battlePlayer->GetHealth(), deltaTime);
-	if (bannerMs >= 0.f) bannerMs += static_cast<float>(deltaTime);
+	// A tutorial panel is up: hold the banner so it is not drawn over the panel's text.
+	if (bannerMs >= 0.f && !(battleTutorial && battleTutorial->IsPanelVisible())) bannerMs += static_cast<float>(deltaTime);
 	UpdateEnergyFlyers(deltaTime);
 	cardImpactFX.Update(deltaTime);
 	cardFlightFX.Update(deltaTime);
@@ -3694,6 +3758,15 @@ void Demo::IBattleScene::Update(unsigned long long deltaTime) {
 		tctx.inProgrammingPhase = (state == State::PlayerAttack);
 		tctx.currentTurn = static_cast<int>(currentTurn);
 		tctx.inEnemyAttackPhase = (state == State::EnemyAttack);
+		tctx.inPlanning = (state == State::PlayerStandBy || state == State::PlayerAttack);
+		for (const auto& enemy : enemies) {
+			if (enemy && enemy->IsBoss() && !enemy->IsDead()) {
+				tctx.bossPhase = enemy->GetBossPhase();
+				tctx.bossSignatureArmed = enemy->IsSignatureArmed();
+				tctx.bossEnrageTurn = enemy->GetEnrageTurn();
+				break;
+			}
+		}
 
 		auto blockHasCard = [](const std::shared_ptr<IBlockCard>& block) {
 			if (!block) return false;
@@ -3720,6 +3793,10 @@ void Demo::IBattleScene::Update(unsigned long long deltaTime) {
 		}
 
 		battleTutorial->Observe(tctx);
+		if (battleTutorial->BossStepsEnabled()) {
+			auto* globals = PlayerGlobalData::GetInstance();
+			globals->SetBossTutorialMask(globals->GetBossTutorialMask() | battleTutorial->GetBossSeenMask());
+		}
 		if (battleTutorial->IsPanelVisible()) {
 			battleTutorial->Update(deltaTime);
 			transformManager->UpdateAll();
@@ -4218,7 +4295,8 @@ void Demo::IBattleScene::DrawUI(unsigned long long deltaTime) {
 			gd->SetAlphaBlending(false);
 		}
 		cardScreenFX.Draw(gd, uiCamera);
-		DrawResultBanner(gd, deltaTime);
+		DrawBossBar(gd, deltaTime);
+		if (!(battleTutorial && battleTutorial->IsPanelVisible())) DrawResultBanner(gd, deltaTime);
 		DrawAttackCountdown(deltaTime);
 
 		drawBuffer->Update(deltaTime);

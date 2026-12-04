@@ -21,6 +21,11 @@ namespace Demo {
 		{ 498, 553, 26, 0, -1 },   // STEP_EXECUTE
 		{ 700, 786, 32, 31, 12 },  // STEP_CYCLE
 		{ 0, 0, 0, 0, -1 },        // STEP_DODGE (drawn from tutorial-dodge.png)
+		{ 0, 0, 0, 0, -1 },        // STEP_BOSS_PHASES
+		{ 0, 0, 0, 0, -1 },        // STEP_BOSS_SIGNATURE
+		{ 0, 0, 0, 0, -1 },        // STEP_BOSS_INTERRUPT
+		{ 0, 0, 0, 0, -1 },        // STEP_BOSS_PHASE_SHIFT
+		{ 0, 0, 0, 0, -1 },        // STEP_BOSS_ENRAGE
 	};
 
 	const BattleTutorial::PanelText BattleTutorial::TEXTS[BattleTutorial::STEP_COUNT] = {
@@ -34,6 +39,11 @@ namespace Demo {
 		{ L"Click the Execute button to initiate your attack", nullptr },
 		{ L"The main block has a cycle, which is 3 turns. After a cycle, the cards inside the block is cleared to a blank slate", L"3 turns left before program clears" },
 		{ L"During the enemy's attack, move around with W A S D to dodge the projectiles", nullptr },
+		{ L"This is a boss. It fights in phases: the notches on its health bar mark where it becomes faster and hits harder.", nullptr },
+		{ L"The boss is charging its signature attack. When your turn ends, lanes of laser sweep the arena. Find the gap and stand in it.", nullptr },
+		{ L"You can cancel it. Deal enough damage this turn to fill the meter under the boss bar and the attack is interrupted.", nullptr },
+		{ L"The boss entered a new phase. Its attacks are faster and stronger, it learns new patterns, and it may use its signature attack more often.", nullptr },
+		{ L"Don't stall. If the fight drags on, the boss enrages and hits harder every turn.", nullptr },
 	};
 
 	namespace {
@@ -74,6 +84,8 @@ namespace Demo {
 			}
 			return lines;
 		}
+
+		constexpr float BOSS_ART_W = 420.f, BOSS_ART_H = 72.f;
 
 		constexpr float SKIP_SCALE = 3.f;
 		constexpr float SKIP_W = 32.f * SKIP_SCALE;
@@ -127,6 +139,21 @@ namespace Demo {
 		// Card-lifecycle notes: shown only once such a card turns up in the player's hand.
 		TryQueue(STEP_NON_PERSISTENT, ctx.nonPersistentCardInHand);
 		TryQueue(STEP_USE_LIMIT, ctx.limitedUseCardInHand);
+		if (bossEnabled) {
+			BossMechanics::TutorialInput in;
+			in.planning = ctx.inPlanning;
+			in.phase = ctx.bossPhase;
+			in.signatureArmed = ctx.bossSignatureArmed;
+			in.turn = ctx.currentTurn;
+			in.enrageTurn = ctx.bossEnrageTurn;
+			const int due = BossMechanics::TutorialDue(in, GetBossSeenMask());
+			// Teaching order: phases, then the signature pair, then phase shift, then enrage.
+			TryQueue(STEP_BOSS_PHASES, (due & BossMechanics::TUT_PHASES) != 0);
+			TryQueue(STEP_BOSS_SIGNATURE, (due & BossMechanics::TUT_SIGNATURE) != 0);
+			TryQueue(STEP_BOSS_INTERRUPT, (due & BossMechanics::TUT_INTERRUPT) != 0);
+			TryQueue(STEP_BOSS_PHASE_SHIFT, (due & BossMechanics::TUT_PHASE_SHIFT) != 0);
+			TryQueue(STEP_BOSS_ENRAGE, (due & BossMechanics::TUT_ENRAGE) != 0);
+		}
 	}
 
 	void BattleTutorial::Update(unsigned long long deltaTime)
@@ -179,11 +206,12 @@ namespace Demo {
 		const PanelRect& r = PANELS[queue.front()];
 		const PanelText& t = TEXTS[queue.front()];
 		const bool dodge = (queue.front() == STEP_DODGE);
+		const bool boss = queue.front() >= STEP_BOSS_PHASES;
 		// The dodge panel uses its own (large) image, scaled down to roughly half the screen.
 		const float dodgeScale = dodge ? (screenH * 0.5f) / static_cast<float>(dodgeTex->GetHeight()) : 1.f;
-		const float gfxH = dodge ? static_cast<float>(dodgeTex->GetHeight()) * dodgeScale
+		const float gfxH = boss ? BOSS_ART_H : dodge ? static_cast<float>(dodgeTex->GetHeight()) * dodgeScale
 			: static_cast<float>(r.bottom - r.top - r.crop) * PANEL_SCALE;
-		const float panelW = dodge ? static_cast<float>(dodgeTex->GetWidth()) * dodgeScale
+		const float panelW = boss ? PANEL_SHEET_WIDTH * PANEL_SCALE : dodge ? static_cast<float>(dodgeTex->GetWidth()) * dodgeScale
 			: PANEL_SHEET_WIDTH * PANEL_SCALE;
 		const float wrapW = (std::max)(panelW, PANEL_SHEET_WIDTH * PANEL_SCALE);
 
@@ -210,7 +238,10 @@ namespace Demo {
 			fontSprite->End();
 		}
 
-		if (dodge) {
+		if (boss) {
+			DrawBossArt(queue.front(), gd, uiCamera, fontSprite, gfxTop, deltaTime);
+		}
+		else if (dodge) {
 			dodgeSprite->SetScale(dodgeScale, dodgeScale);
 			dodgeSprite->SetOrigin(static_cast<float>(dodgeTex->GetWidth()) / 2.f, 0.f);
 			dodgeSprite->SetPosition(0.f, gfxTop);
@@ -259,7 +290,7 @@ namespace Demo {
 		gd->SetAlphaBlending(false);
 	}
 
-	void BattleTutorial::ReplayAll()
+	void BattleTutorial::ReplayAll(bool includeBoss)
 	{
 		// Teaching order, not enum order: the lifecycle notes come last.
 		static const Step order[] = {
@@ -267,10 +298,19 @@ namespace Demo {
 			STEP_ENEMY_CARD, STEP_TARGET, STEP_EXECUTE, STEP_DODGE, STEP_CYCLE,
 			STEP_NON_PERSISTENT, STEP_USE_LIMIT
 		};
+		static const Step bossOrder[] = {
+			STEP_BOSS_PHASES, STEP_BOSS_SIGNATURE, STEP_BOSS_INTERRUPT, STEP_BOSS_PHASE_SHIFT, STEP_BOSS_ENRAGE
+		};
 		queue.clear();
 		for (Step s : order) {
 			handled[s] = true;
 			queue.push_back(s);
+		}
+		if (includeBoss) {
+			for (Step s : bossOrder) {
+				handled[s] = true;
+				queue.push_back(s);
+			}
 		}
 		inputCooldown = OPEN_INPUT_COOLDOWN_MS;
 		appearElapsed = 0.f;
@@ -280,6 +320,92 @@ namespace Demo {
 	{
 		queue.clear();
 		for (bool& h : handled) h = true;
+	}
+
+
+	void BattleTutorial::EnableBossSteps(int seenMask)
+	{
+		bossEnabled = true;
+		const std::pair<int, Step> bits[] = {
+			{ BossMechanics::TUT_PHASES, STEP_BOSS_PHASES }, { BossMechanics::TUT_SIGNATURE, STEP_BOSS_SIGNATURE },
+			{ BossMechanics::TUT_INTERRUPT, STEP_BOSS_INTERRUPT }, { BossMechanics::TUT_PHASE_SHIFT, STEP_BOSS_PHASE_SHIFT },
+			{ BossMechanics::TUT_ENRAGE, STEP_BOSS_ENRAGE } };
+		for (const auto& [bit, step] : bits) {
+			if (seenMask & bit) handled[step] = true;
+		}
+	}
+
+	int BattleTutorial::GetBossSeenMask() const
+	{
+		int mask = 0;
+		if (handled[STEP_BOSS_PHASES]) mask |= BossMechanics::TUT_PHASES;
+		if (handled[STEP_BOSS_SIGNATURE]) mask |= BossMechanics::TUT_SIGNATURE;
+		if (handled[STEP_BOSS_INTERRUPT]) mask |= BossMechanics::TUT_INTERRUPT;
+		if (handled[STEP_BOSS_PHASE_SHIFT]) mask |= BossMechanics::TUT_PHASE_SHIFT;
+		if (handled[STEP_BOSS_ENRAGE]) mask |= BossMechanics::TUT_ENRAGE;
+		return mask;
+	}
+
+	void BattleTutorial::MarkBasicStepsHandled()
+	{
+		for (int s = 0; s <= STEP_DODGE; ++s) handled[s] = true;
+	}
+
+	void BattleTutorial::DrawBossArt(Step s, sdlgf::GraphicsDevice* gd, sdlgf::Camera& cam, sdlgf::FontSprite* fs, float top, unsigned long long deltaTime)
+	{
+		constexpr sdlgf::Color OUTLINE_C = 0xFF141410, BACK_C = 0xFF3A1C1C, FILL_C = 0xFFD8402C, NOTCH_C = 0xFFF0EEDA;
+		const float x0 = -BOSS_ART_W / 2.f;
+		const float pulse = 0.5f + 0.5f * std::sin(appearElapsed * 0.006f);
+
+		auto bar = [&](float y, float h, float fill, sdlgf::Color backC, sdlgf::Color fillC) {
+			gd->DrawRectangle(cam, x0 - 2.f, y - 2.f, BOSS_ART_W + 4.f, h + 4.f, OUTLINE_C, true);
+			gd->DrawRectangle(cam, x0, y, BOSS_ART_W, h, backC, true);
+			gd->DrawRectangle(cam, x0, y, BOSS_ART_W * fill, h, fillC, true);
+		};
+		auto notch = [&](float y, float h, float at, sdlgf::Color c, float extra) {
+			gd->DrawRectangle(cam, x0 + BOSS_ART_W * at - 1.f, y - 4.f - extra, 2.f, h + 8.f + 2.f * extra, c, true);
+		};
+
+		switch (s) {
+		case STEP_BOSS_PHASES:
+			bar(top + 24.f, 14.f, 1.f, BACK_C, FILL_C);
+			notch(top + 24.f, 14.f, 0.66f, NOTCH_C, 2.f * pulse);
+			notch(top + 24.f, 14.f, 0.33f, NOTCH_C, 2.f * pulse);
+			break;
+		case STEP_BOSS_PHASE_SHIFT:
+			bar(top + 24.f, 14.f, 0.32f, BACK_C, FILL_C);
+			notch(top + 24.f, 14.f, 0.66f, 0xFF808080, 0.f);
+			notch(top + 24.f, 14.f, 0.33f, NOTCH_C, 6.f * pulse);   // the one just crossed
+			break;
+		case STEP_BOSS_SIGNATURE: {
+			constexpr int LANES = 8;
+			constexpr float LANE_W = 40.f, GAP_A = 3, GAP_B = 4;
+			const float lx = -LANES * LANE_W / 2.f;
+			for (int i = 0; i < LANES; ++i) {
+				const bool gap = (i == GAP_A || i == GAP_B);
+				const sdlgf::Color c = gap ? 0xFF1A1A22 : COLOR_ARGB(110 + static_cast<int>(90.f * pulse), 255, 170, 70);
+				gd->DrawRectangle(cam, lx + i * LANE_W + 1.f, top, LANE_W - 2.f, BOSS_ART_H, c, true);
+			}
+			gd->DrawRectangle(cam, lx + GAP_A * LANE_W + LANE_W - 5.f, top + BOSS_ART_H - 18.f, 10.f, 10.f, 0xFF9AE6FF, true); // the player, in the gap
+			break;
+		}
+		case STEP_BOSS_INTERRUPT:
+			bar(top + 18.f, 10.f, 0.58f, 0xFF1C2A3A, 0xFF9AE6FF);
+			fs->SetText(L"14 / 24");
+			fs->SetColor(0xFFFFFFFF);
+			fs->SetOutline(true, 0xFF000000, 2.f);
+			fs->SetPosition(-fs->GetWidth() / 2.f, top + 38.f);
+			fs->Begin(); fs->Draw(cam, deltaTime); fs->End();
+			fs->SetOutline(false);
+			break;
+		case STEP_BOSS_ENRAGE:
+			for (int i = 0; i < 6; ++i) {
+				const float h = 12.f + 10.f * i;
+				gd->DrawRectangle(cam, -105.f + i * 36.f, top + BOSS_ART_H - h, 28.f, h, COLOR_ARGB(255, 255, 200 - 30 * i, 60 - 8 * i), true);
+			}
+			break;
+		default: break;
+		}
 	}
 
 	void BattleTutorial::EnsureSkipButton(sdlgf::Camera& uiCamera)

@@ -9,6 +9,7 @@
 #include "EnemyDialogue.h"
 #include "ICombatant.h"
 #include "StatusDisplay.h"
+#include "BossMechanics.h"
 namespace Demo {
 	class PopUpMessage;
 
@@ -48,6 +49,41 @@ namespace Demo {
 		// inserting straight into that vector would reallocate it mid-iteration.
 		std::function<void(std::shared_ptr<IEnemy>)> onRequestSpawnEnemy = nullptr;
 		std::function<void(int)> onRequestVisionDebuff = nullptr;
+
+		// ---- Boss mechanics (BossMechanics.h). All inert while isBoss == false. -------------------
+		bool isBoss = false;
+		BossMechanics::Config bossCfg;
+		int bossPhase = 0;                 // 0-based; shown to the player as phase + 1
+		int signatureCountdown = 0;
+		bool signatureArmed = false;       // announced this turn, fires in StartAttack
+		int interruptThreshold = 0;
+		int damageTakenThisTurn = 0;       // from the player's cards since this turn began
+		std::function<void(const std::wstring&, sdlgf::Color, float)> onRequestBanner = nullptr;
+		void ConfigureBoss(const BossMechanics::Config& cfg);
+		// Call first thing in the subclass's OnTurnBegin.
+		void BossTurnBegin(int currentTurn);
+		// Runs the signature (unless interrupted) and then one ordinary pattern. Both callbacks get the
+		// phase damage scale: multiply it into your base damage before CalculateOutgoingDamage.
+		void RunBossAttack(const std::function<void(float)>& signature, const std::function<void(float)>& ordinary);
+		// Subclass hook, called once per phase entered (phase >= 1). Runs inside OnTurnBegin.
+		virtual void OnBossPhaseEnter(int phase) {}
+
+		// The shared signature shape: lanes of telegraphed laser across the 256px arena with a gap that
+		// hops between rounds.
+		struct BeamSweepParams {
+			bool vertical = true;      // true: beams run top-bottom (player sidesteps left/right)
+			int lanes = 8;
+			int gapLanes = 2;          // open lanes
+			int rounds = 3;
+			float warn = 1.6f;         // seconds of telegraph
+			float fire = 0.7f;
+			float stride = 1.5f;       // seconds between rounds (rounds overlap, so the next gap is readable)
+			float damage = 4.f;        // already scaled
+			sdlgf::Color warnColor = COLOR_ARGB(150, 255, 170, 70);
+			sdlgf::Color glowColor = COLOR_ARGB(120, 255, 120, 20);
+			sdlgf::Color coreColor = 0xFFFFFFFF;
+		};
+		void PatternBeamSweep(const std::shared_ptr<Player>& target, const BeamSweepParams& p);
 		std::shared_ptr<sdlgf::RectangleTrigger> cardSpawnTrigger;
 		std::function<void(std::shared_ptr<IEnemy>)> onRequestEnemyCard = [](std::shared_ptr<IEnemy>) {};
 		std::vector<DamageIndicator> damageIndicators;
@@ -64,6 +100,15 @@ namespace Demo {
 		ProjectileSystem projectiles;
 		sdlgf::CommandBuffer commandBuffer;
 		sdlgf::CommandBuffer animationBuffer;
+		// A boss's signature attack that runs alongside its ordinary pattern. Updated with the others;
+		// IsDoneAttacking waits for it.
+		sdlgf::CommandBuffer signatureBuffer;
+		// Where the pattern being written right now pushes its commands: commandBuffer normally,
+		// signatureBuffer while a signature is scheduled to run alongside the ordinary pattern.
+		// Signature code must push to *patternBuffer, never to commandBuffer directly.
+		sdlgf::CommandBuffer* patternBuffer = &commandBuffer;
+		// Runs `fn` when the signature actually starts (so a debuff lands with the attack, not before it).
+		void PushSignatureStep(std::function<void()> fn);
 		std::shared_ptr<sdlgf::Texture> uiTexture;
 		std::shared_ptr<sdlgf::StaticSprite> uiSprite;
 		std::shared_ptr<StatusRenderer> statusRenderer;
@@ -164,6 +209,16 @@ namespace Demo {
 		void SetOnRequestLockCard(std::function<void(int)> callback) { onRequestLockCard = callback; }
 		void SetOnRequestSpawnEnemy(std::function<void(std::shared_ptr<IEnemy>)> callback) { onRequestSpawnEnemy = callback; }
 		void SetOnRequestVisionDebuff(std::function<void(int)> callback) { onRequestVisionDebuff = callback; }
+		bool IsBoss() const { return isBoss; }
+		int GetBossPhase() const { return bossPhase; }
+		int GetBossPhaseCount() const { return static_cast<int>(bossCfg.phaseThresholds.size()) + 1; }
+		const std::vector<float>& GetBossPhaseThresholds() const { return bossCfg.phaseThresholds; }
+		bool IsSignatureArmed() const { return signatureArmed; }
+		int GetInterruptThreshold() const { return interruptThreshold; }
+		int GetDamageTakenThisTurn() const { return damageTakenThisTurn; }
+		int GetTurnsUntilSignature() const { return signatureCountdown; }
+		int GetEnrageTurn() const { return bossCfg.enrageTurn; }
+		void SetOnRequestBanner(std::function<void(const std::wstring&, sdlgf::Color, float)> cb) { onRequestBanner = std::move(cb); }
 		virtual void OnTurnBegin(std::shared_ptr<Player> player, std::shared_ptr<PopUpMessage> popUpMessage, int currentTurn) {}
 		virtual void OnTurnBegin(std::shared_ptr<Player> player, std::shared_ptr<PopUpMessage> popUpMessage, int currentTurn, std::vector<std::shared_ptr<IEnemy>>* enemies, sdlgf::GraphicsDevice* graphicsDevice, sdlgf::Camera* camera) {
 			OnTurnBegin(player, popUpMessage, currentTurn);

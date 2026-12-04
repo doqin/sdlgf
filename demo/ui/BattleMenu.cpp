@@ -63,7 +63,7 @@ namespace Demo {
 			if (!this->tutorial) {
 				this->tutorial = std::make_shared<BattleTutorial>(this->game->GetGraphicsDevice(), this->font);
 			}
-			this->tutorial->ReplayAll();
+			this->tutorial->ReplayAll(this->bossGuide);
 			});
 		btnGuide->SetSpriteScale(2.f, 2.f);
 		btnGuide->Init(uiCamera);

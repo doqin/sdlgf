@@ -22,6 +22,22 @@ void Demo::SpamEnemy::Init(sdlgf::GraphicsDevice* graphicsDevice, sdlgf::Camera*
 	SetGoldReward(static_cast<int>(std::round(GetMaxHealth())));
 	SetCardDropPool({ "HeavyStrikeCard", "LethalHarvestCard", "ArmorPiercerCard" }, 1, 3);
 	InitCardSpawnTrigger(camera, 128.f, 128.f);
+
+	BossMechanics::Config cfg;
+	cfg.phaseThresholds = { 0.5f };
+	cfg.signatureEvery = 3;
+	cfg.signatureEveryFinal = 3;   // entry boss: signature cadence does not tighten
+	cfg.interruptFraction = 0.12f; // 24 of 200 HP
+	cfg.damagePerPhase = 0.20f;
+	cfg.speedPerPhase = 0.10f;
+	cfg.enrageTurn = 10;
+	ConfigureBoss(cfg);
+}
+
+void Demo::SpamEnemy::OnBossPhaseEnter(int phase)
+{
+	(void)phase;
+	if (auto lock = this->player.lock()) lock->AddModifier(ModifierType::Weak, 2, 0.f, false, 0, this);
 }
 
 void Demo::SpamEnemy::Draw(sdlgf::GraphicsDevice* graphicsDevice, sdlgf::Camera* camera, unsigned long long deltaTime)
@@ -39,6 +55,7 @@ void Demo::SpamEnemy::Draw(sdlgf::GraphicsDevice* graphicsDevice, sdlgf::Camera*
 void Demo::SpamEnemy::OnTurnBegin(std::shared_ptr<Player> player, std::shared_ptr<PopUpMessage> popUpMessage, int currentTurn)
 {
 	this->player = player;
+	BossTurnBegin(currentTurn);
 
 	int cycle = (currentTurn - 1) / 3;
 	if (currentCycle != cycle) {
@@ -68,15 +85,28 @@ void Demo::SpamEnemy::StartAttack(std::shared_ptr<Player> player, std::vector<st
 	(void)currentTurn;
 	this->player = player;
 
-	const float baseDamage = 4.f;
-	const float finalDamage = CalculateOutgoingDamage(baseDamage);
-
-	int patternId = GetSmartRandomPattern(1, 5);
-	if (patternId == 1) PatternInboxFlood(finalDamage);
-	else if (patternId == 2) PatternChainLetter(finalDamage);
-	else if (patternId == 3) PatternMassMailer(finalDamage);
-	else if (patternId == 4) PatternPopupAds(finalDamage);
-	else PatternUnsubscribe(finalDamage);
+	RunBossAttack(
+		[this, player](float scale) {   // signature: Mass Delete
+			BeamSweepParams p;
+			p.vertical = true;
+			p.rounds = bossPhase >= 1 ? 4 : 3;
+			p.damage = CalculateOutgoingDamage(4.f * scale);
+			PushSignatureStep([this]() {
+				if (auto lock = this->player.lock()) lock->AddModifier(ModifierType::EnergyDrain, 2, 1.0f, false, 0, this);
+			});
+			PatternBeamSweep(player, p);
+		},
+		[this](float scale) {           // ordinary pattern
+			const float finalDamage = CalculateOutgoingDamage(4.f * scale);
+			// Phase 2 adds Reply All to the shuffle bag.
+			int patternId = GetSmartRandomPattern(1, bossPhase >= 1 ? 6 : 5);
+			if (patternId == 1) PatternInboxFlood(finalDamage);
+			else if (patternId == 2) PatternChainLetter(finalDamage);
+			else if (patternId == 3) PatternMassMailer(finalDamage);
+			else if (patternId == 4) PatternPopupAds(finalDamage);
+			else if (patternId == 5) PatternUnsubscribe(finalDamage);
+			else PatternReplyAll(finalDamage);
+		});
 }
 
 // "Inbox Flood" - envelopes rain straight down in columns. Every wave seals off all
@@ -280,5 +310,54 @@ void Demo::SpamEnemy::PatternUnsubscribe(float projDamage)
 				}));
 			commandBuffer.PushCommand(std::make_shared<sdlgf::DelayCommand>(BEAM_GAP / filler));
 		}
+	}
+}
+
+// "Reply All" (phase 2) - a ring of envelopes that spins a notch every burst, with an aimed
+// three-bullet fan riding on each one. The ring forces constant lateral movement, the fan punishes
+// standing still while threading it.
+void Demo::SpamEnemy::PatternReplyAll(float projDamage)
+{
+	constexpr int BURSTS = 16;
+	constexpr int RING = 10;
+	constexpr float RING_SPEED = 140.f;
+	constexpr float FAN_SPEED = 250.f;
+	constexpr float BURST_DELAY = 0.5f;
+
+	auto offset = std::make_shared<float>(RNG::Range(0.f, SPAM_PI * 2.f));
+	for (int b = 0; b < BURSTS; b++) {
+		commandBuffer.PushCommand(std::make_shared<sdlgf::CustomCommand>([this, projDamage, offset](std::function<void(void)> markFinished) {
+			if (auto lock = this->player.lock()) {
+				for (int i = 0; i < RING; i++) {
+					const float ang = *offset + i * (SPAM_PI * 2.f / RING);
+					projectiles.Spawn(
+						lock,
+						ProjectileDesc(projTexture, 8, 8, 11, 11, 0.f, 0.f)
+						.SetDelay(0.6f)
+						.SetTrajectory(sdlgf::Vec2(std::cos(ang), std::sin(ang)))
+						.SetVelocity(RING_SPEED)
+						.SetDecayTime(4.f)
+						.SetDamage(projDamage)
+					);
+				}
+				auto [px, py] = lock->GetWorldPosition();
+				const float aim = std::atan2(py, px);
+				for (int f = -1; f <= 1; f++) {
+					const float ang = aim + f * 0.22f;
+					projectiles.Spawn(
+						lock,
+						ProjectileDesc(projTexture, 8, 8, 11, 11, 0.f, 0.f)
+						.SetDelay(0.6f)
+						.SetTrajectory(sdlgf::Vec2(std::cos(ang), std::sin(ang)))
+						.SetVelocity(FAN_SPEED)
+						.SetDecayTime(3.f)
+						.SetDamage(projDamage)
+					);
+				}
+				*offset += 0.31f;
+			}
+			markFinished();
+			}));
+		commandBuffer.PushCommand(std::make_shared<sdlgf::DelayCommand>(BURST_DELAY));
 	}
 }

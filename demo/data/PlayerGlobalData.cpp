@@ -64,6 +64,7 @@ void Demo::PlayerGlobalData::Reset() {
 	equippedPassiveGearID = -1;
 	showGearOnMap = true;
 	seenBattleTutorial = false;
+	bossTutorialMask = 0;
 	seenGearTutorial = false;
 	unlockedSavePoints.clear();
 }
@@ -126,6 +127,7 @@ void Demo::PlayerGlobalData::GenerateSaveData(nlohmann::json& outData) {
 	outData["equippedPassiveGearID"] = equippedPassiveGearID;
 	outData["showGearOnMap"] = showGearOnMap;
 	outData["seenBattleTutorial"] = seenBattleTutorial;
+	outData["bossTutorialMask"] = bossTutorialMask;
 	outData["seenGearTutorial"] = seenGearTutorial;
 	outData["unlockedSavePoints"] = unlockedSavePoints;
 
@@ -160,6 +162,7 @@ void Demo::PlayerGlobalData::RestoreSaveData(const nlohmann::json& inData) {
 	if (inData.contains("gold")) gold = inData["gold"];
 	if (inData.contains("showGearOnMap")) showGearOnMap = inData["showGearOnMap"];
 	if (inData.contains("seenBattleTutorial")) seenBattleTutorial = inData["seenBattleTutorial"];
+	bossTutorialMask = inData.contains("bossTutorialMask") ? inData["bossTutorialMask"].get<int>() : 0;
 	// Saves from before the gear tutorial that already own a gear have effectively learned it.
 	if (inData.contains("seenGearTutorial")) seenGearTutorial = inData["seenGearTutorial"];
 	else seenGearTutorial = inData.contains("inventoryGears") && !inData["inventoryGears"].empty();

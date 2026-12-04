@@ -15,6 +15,12 @@ namespace Demo {
 		void PatternTrojanBolt(float projDamage);
 		void PatternVirusSpread(float projDamage);
 		void PatternFanning(float projDamage);
+		void PatternBackdoor(float projDamage);       // phase 2: volleys that fly past you, then turn around
+		void PatternRootkit(float projDamage);        // phase 3: shells that burst into random rings
+		void SignatureRansomware(float damage);       // tracking crosshairs, fired alongside the ordinary pattern
+	protected:
+		void OnBossPhaseEnter(int phase) override;
+	private:
 
 		bool hasPendingStatus = false;
 		static constexpr float FREEZE_VALUE = 0.1f;

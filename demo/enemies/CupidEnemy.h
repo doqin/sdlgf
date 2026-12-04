@@ -20,6 +20,11 @@ namespace Demo {
 		void PatternHeartWave(float projDamage);
 		void PatternHomingArrow(float projDamage);
 		void PatternHeartNova(float projDamage);
+		void PatternHeartbreak(float projDamage);     // phase 2: hearts that burst into rings next to you
+		void SignaturePowerPellet(float damage);      // contracting rings of hearts, fired after the ordinary pattern
+
+	protected:
+		void OnBossPhaseEnter(int phase) override;
 
 	public:
 		using EnemyBase<CupidEnemy>::EnemyBase;

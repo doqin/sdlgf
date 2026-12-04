@@ -55,13 +55,13 @@ namespace Demo {
 	// How to beat each boss, shown once the player keeps losing to it. Empty for anything else.
 	inline std::wstring GetBossHint(const std::string& bossId) {
 		if (bossId == "SpamEnemy")
-			return Tr(L"Spam heals or casts Weak every 3 turns, so finish it with your strongest cards. Follow the gap in the falling mail, keep circling during the spiral, and step out of pop-up clusters before they close in.");
+			return Tr(L"Spam heals or casts Weak every 3 turns, so finish it with your strongest cards. Follow the gap in the falling mail, keep circling during the spiral, and step out of pop-up clusters before they close in. Its Mass Delete laser sweep is announced while you plan: fill the meter under the boss bar that turn to cancel it, or stand in the gap.");
 		if (bossId == "TrojanEnemy")
-			return Tr(L"Trojan's shots inflict Burn and Freeze, so keep moving. When it raises its 60 Defense shield, use Armor Piercer or Vulnerable instead of plain attacks.");
+			return Tr(L"Trojan's shots inflict Burn and Freeze, so keep moving. When it raises its 60 Defense shield, use Armor Piercer or Vulnerable instead of plain attacks. Its Ransomware sweep locks two cards; fill the meter under the boss bar in one turn to cancel it.");
 		if (bossId == "CupidEnemy")
-			return Tr(L"Pacman heals or breaks your guard every 3 turns. Its homing shots inflict Poison: sidestep late so they overshoot, and bring healing potions.");
+			return Tr(L"Pacman heals or breaks your guard every 3 turns. Its homing shots inflict Poison: sidestep late so they overshoot, and bring healing potions. Its Power Pellet sweep leaves you Vulnerable; fill the meter under the boss bar in one turn to cancel it.");
 		if (bossId == "KeyeproEnemy")
-			return Tr(L"Keyepro summons Keye minions and locks your cards. Clear the minions early, keep spare cards for locked turns, and save burst damage for when it is low - that is when it heals and fortifies.");
+			return Tr(L"Keyepro summons Keye minions and locks your cards. Clear the minions early, keep spare cards for locked turns, and save burst damage for when it is low - that is when it heals and fortifies. Its Root Access sweep drains energy and locks three cards; fill the meter under the boss bar in one turn to cancel it.");
 		return L"";
 	}
 

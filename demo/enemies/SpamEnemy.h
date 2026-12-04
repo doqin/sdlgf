@@ -24,6 +24,10 @@ namespace Demo {
 		void PatternMassMailer(float projDamage);
 		void PatternPopupAds(float projDamage);
 		void PatternUnsubscribe(float projDamage);
+		void PatternReplyAll(float projDamage);   // phase 2: aimed fans riding on a spinning ring
+
+	protected:
+		void OnBossPhaseEnter(int phase) override;
 
 	public:
 		using EnemyBase<SpamEnemy>::EnemyBase;

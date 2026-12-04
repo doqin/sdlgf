@@ -54,7 +54,7 @@ namespace Demo {
 					enemy->SetOnRequestEnemyCard([this](std::shared_ptr<IEnemy> enemyCardOwner) { CreateEnemyCard(enemyCardOwner); });
 					enemies.push_back(enemy);
                 } else if (enemyName == "CupidEnemy") {
-					auto enemy = std::make_shared<CupidEnemy>(transformManager, 200.0f);
+					auto enemy = std::make_shared<CupidEnemy>(transformManager, 330.0f);
 					enemy->Init(game->GetGraphicsDevice(), &camera);
 					enemy->SetOnRequestEnemyCard([this](std::shared_ptr<IEnemy> enemyCardOwner) { CreateEnemyCard(enemyCardOwner); });
 					enemies.push_back(enemy);
@@ -119,7 +119,7 @@ namespace Demo {
                 enemy->SetOnRequestEnemyCard([this](std::shared_ptr<IEnemy> enemyCardOwner) { CreateEnemyCard(enemyCardOwner); });
                 enemies.push_back(enemy);
             } else if (enemyName == "CupidEnemy") {
-                auto enemy = std::make_shared<CupidEnemy>(transformManager, 200.0f);
+                auto enemy = std::make_shared<CupidEnemy>(transformManager, 330.0f);
                 enemy->Init(game->GetGraphicsDevice(), &camera);
                 enemy->SetOnRequestEnemyCard([this](std::shared_ptr<IEnemy> enemyCardOwner) { CreateEnemyCard(enemyCardOwner); });
                 enemies.push_back(enemy);
@@ -145,6 +145,7 @@ namespace Demo {
 
         }
         transformManager->RebuildHierarchy();
+        if (!bossId.empty()) EnableBossTutorial();
         StartBattle();
     }
 }

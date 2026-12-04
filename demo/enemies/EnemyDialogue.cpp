@@ -21,6 +21,9 @@ namespace Demo::EnemyDialogue {
 					{ L"Spam multiplies! (+12 HP)", L"Forward this to ten friends... or ten copies of me! (I heal 12 HP)" },
 					{ L"Your best shots get buried in junk!", L"Your best shots just got sorted into junk! (You deal less damage)" },
 				},
+				{ L"Your inbox is at 50%... mine is not!" },
+				L"Mass Delete incoming. Find the gap!",
+				L"Hey! Who clicked Cancel?!",
 			} },
 			{ "TrojanEnemy", {
 				{
@@ -35,6 +38,9 @@ namespace Demo::EnemyDialogue {
 					{ L"Trojan corrupts your systems!", L"Let me just... rewrite a few of your files. (You deal less damage)" },
 					{ L"Trojan fortifies its defenses!", L"Firewall? Oh, I brought my own. (My defense goes up)" },
 				},
+				{ L"Stage two. You won't see this one coming.", L"Final payload. Let's see you patch this." },
+				L"Encrypting your drive... stand in the gap if you like your files.",
+				L"You... killed the process? Rude.",
 			} },
 			{ "CupidEnemy", {
 				{
@@ -49,6 +55,9 @@ namespace Demo::EnemyDialogue {
 					{ L"Pacman heals 15 HP!", L"Nom nom nom... ahh, much better! (I heal 15 HP)" },
 					{ L"Pacman breaks your guard!", L"Chomp! There goes your guard! (You take more damage)" },
 				},
+				{ L"Hungrier now. Much hungrier." },
+				L"Power pellet! Time to eat everything in my path!",
+				L"Hey! Who dropped my pellet?!",
 			} },
 			{ "KeyeproEnemy", {
 				{
@@ -68,6 +77,9 @@ namespace Demo::EnemyDialogue {
 					{ L"Boss weakens your attacks!", L"Downgrading your privileges. (You deal less damage)" },
 					{ L"Boss enters a frenzy!", L"Enough! Full system override! (My attack goes up)" },
 				},
+				{ L"Phase two: the minions answer to me.", L"Root access granted. To me." },
+				L"Root Access. Every lane is mine.",
+				L"You dare revoke my privileges?",
 			} },
 
 			// ---- Regular enemies ------------------------------------------------------

@@ -19,6 +19,18 @@ void Demo::CupidEnemy::Init(sdlgf::GraphicsDevice* graphicsDevice, sdlgf::Camera
 	SetGoldReward(static_cast<int>(std::round(GetMaxHealth())));
 	SetCardDropPool({ "ChainDetonationCard", "CruelStrikeCard", "ForesightCard" }, 1, 3);
 	InitCardSpawnTrigger(camera, 128.f, 128.f);
+
+	BossMechanics::Config cfg;
+	cfg.phaseThresholds = { 0.5f };
+	cfg.signatureEvery = 3;
+	cfg.signatureEveryFinal = 2;
+	cfg.interruptFraction = 0.12f; // 40 of 330 HP
+	cfg.damagePerPhase = 0.25f;
+	cfg.speedPerPhase = 0.10f;
+	cfg.enrageTurn = 9;
+	cfg.signatureTiming = BossMechanics::SignatureTiming::After;
+	cfg.signatureTimingFinal = BossMechanics::SignatureTiming::After;
+	ConfigureBoss(cfg);
 }
 
 void Demo::CupidEnemy::Draw(sdlgf::GraphicsDevice* graphicsDevice, sdlgf::Camera* camera, unsigned long long deltaTime)
@@ -38,8 +50,16 @@ int Demo::CupidEnemy::GetRandomPattern()
 	return RNG::Range(1, 3);
 }
 
+// Each new phase hardens it: a shell the player's burst has to chew through before it reaches the HP.
+void Demo::CupidEnemy::OnBossPhaseEnter(int phase)
+{
+	(void)phase;
+	AddModifier(ModifierType::BuffDefense, 2, 40.f, true);
+}
+
 void Demo::CupidEnemy::OnTurnBegin(std::shared_ptr<Player> player, std::shared_ptr<PopUpMessage> popUpMessage, int currentTurn) {
 	this->player = player;
+	BossTurnBegin(currentTurn);
 
 	int cycle = (currentTurn - 1) / 3;
 
@@ -73,14 +93,25 @@ void Demo::CupidEnemy::StartAttack(std::shared_ptr<Player> player, std::vector<s
 	(void)graphicsDevice;
 	(void)camera;
 	this->player = player;
-	//remember to calc the finaldmg
-	float baseDamage = 4.f;
-	float finalDamage = CalculateOutgoingDamage(baseDamage);
-
-	int patternId = GetSmartRandomPattern(1, 3);
-	if (patternId == 1) PatternHeartWave(finalDamage);
-	else if (patternId == 2) PatternHomingArrow(finalDamage);
-	else PatternHeartNova(finalDamage);
+	RunBossAttack(
+		[this, player](float scale) {   // signature: Power Pellet
+			PushSignatureStep([this]() {
+				if (auto lock = this->player.lock()) lock->AddModifier(ModifierType::Vulnerable, 2, 0.f, false, 0, this);
+				// The pellets power it up: a shell that has to be burned through next turn. Interrupting the
+				// signature denies it.
+				this->AddModifier(ModifierType::BuffDefense, 2, 30.f, true);
+			});
+			SignaturePowerPellet(CalculateOutgoingDamage(5.f * scale));
+		},
+		[this](float scale) {
+			const float finalDamage = CalculateOutgoingDamage(5.f * scale);
+			// Phase 2 adds Heartbreak to the shuffle bag.
+			int patternId = GetSmartRandomPattern(1, bossPhase >= 1 ? 4 : 3);
+			if (patternId == 1) PatternHeartWave(finalDamage);
+			else if (patternId == 2) PatternHomingArrow(finalDamage);
+			else if (patternId == 3) PatternHeartNova(finalDamage);
+			else PatternHeartbreak(finalDamage);
+		});
 }
 
 void Demo::CupidEnemy::PatternHeartWave(float projDamage)
@@ -219,5 +250,82 @@ void Demo::CupidEnemy::PatternHeartNova(float projDamage)
 			commandBuffer.PushCommand(std::make_shared<sdlgf::DelayCommand>(BURST_DELAY));
 		}
 		commandBuffer.PushCommand(std::make_shared<sdlgf::DelayCommand>(0.2f)); // delay between waves
+	}
+}
+
+// "Power Pellet" - signature, runs after the ordinary pattern. Rings of hearts close in from outside
+// the arena, each with one wedge missing. The wedge moves a long way between rings, so the player has
+// to cross the arena through the shrinking gap rather than wait in one place.
+void Demo::CupidEnemy::SignaturePowerPellet(float damage)
+{
+	constexpr int RINGS = 3;
+	constexpr int HEARTS = 30;
+	constexpr float RADIUS = 300.f;   // well outside the arena (corners are ~180 from the centre), so rings are seen coming
+	constexpr float SPEED = 132.f;   // scaled with the radius: the rings still reach the arena at the same time
+	constexpr float GAP_HALF_WIDTH = 0.36f;   // radians; 3 hearts wide at the spawn radius
+	constexpr float RING_DELAY = 1.1f;
+
+	auto gapAngle = std::make_shared<float>(RNG::Range(0.f, PI * 2.f));
+	for (int r = 0; r < RINGS; ++r) {
+		patternBuffer->PushCommand(std::make_shared<sdlgf::CustomCommand>([this, damage, gapAngle](std::function<void(void)> markFinished) {
+			if (auto lock = this->player.lock()) {
+				for (int i = 0; i < HEARTS; ++i) {
+					const float ang = i * (PI * 2.f / HEARTS);
+					float diff = std::fabs(std::remainder(ang - *gapAngle, PI * 2.f));
+					if (diff < GAP_HALF_WIDTH) continue;
+					projectiles.Spawn(
+						lock,
+						ProjectileDesc(heartTexture, 8, 8, 16, 16, std::cos(ang) * RADIUS, std::sin(ang) * RADIUS)
+						.SetTrajectory(sdlgf::Vec2(-std::cos(ang), -std::sin(ang)))
+						.SetVelocity(SPEED)
+						.SetDecayTime(3.4f)
+						.SetDamage(damage)
+					);
+				}
+				// Next wedge: at least a third of a turn away, so the previous gap is not reusable.
+				*gapAngle += PI * 0.66f + RNG::Range(0.f, PI * 0.5f);
+			}
+			markFinished();
+			}));
+		if (r + 1 < RINGS) patternBuffer->PushCommand(std::make_shared<sdlgf::DelayCommand>(RING_DELAY));
+	}
+	patternBuffer->PushCommand(std::make_shared<sdlgf::DelayCommand>(2.4f));
+}
+
+// "Heartbreak" (phase 2) - a heart is lobbed at where the player stands and bursts into a ring when it
+// gets there, so the cue is the heart's flight, not the ring.
+void Demo::CupidEnemy::PatternHeartbreak(float projDamage)
+{
+	constexpr int VOLLEYS = 11;
+	constexpr float SPEED = 180.f;
+	constexpr float SPAWN_RADIUS = 220.f;
+
+	for (int v = 0; v < VOLLEYS; ++v) {
+		commandBuffer.PushCommand(std::make_shared<sdlgf::CustomCommand>([this, projDamage](std::function<void(void)> markFinished) {
+			if (auto lock = this->player.lock()) {
+				auto [px, py] = lock->GetWorldPosition();
+				const float a = RNG::Range(0.f, PI * 2.f);
+				const float sx = std::cos(a) * SPAWN_RADIUS;
+				const float sy = std::sin(a) * SPAWN_RADIUS;
+				const float dx = px - sx, dy = py - sy;
+				const float dist = std::sqrt(dx * dx + dy * dy);
+				if (dist > 1.f) {
+					projectiles.Spawn(
+						lock,
+						ProjectileDesc(heartTexture, 8, 8, 16, 16, sx, sy)
+						.SetTrajectory(sdlgf::Vec2(dx / dist, dy / dist))
+						.SetVelocity(SPEED)
+						.SetDecayTime(dist / SPEED)
+						.SetSplitOnDecay(9, 120.f)
+						.SetSplitRandomAngle()
+						.SetSplitDecayTime(1.5f)
+						.SetSplitDamage(projDamage * 0.7f)
+						.SetDamage(projDamage)
+					);
+				}
+			}
+			markFinished();
+			}));
+		commandBuffer.PushCommand(std::make_shared<sdlgf::DelayCommand>(0.55f));
 	}
 }

@@ -29,6 +29,7 @@ namespace Demo {
 
 		std::shared_ptr<IconButton> btnGuide;
 		std::shared_ptr<BattleTutorial> tutorial; // built lazily on the first Guide click
+		bool bossGuide = false; // boss fight: the Guide also lists the boss panels
 		std::shared_ptr<sdlgf::FontSprite> fontSprite;
 		std::shared_ptr<sdlgf::Font> font = nullptr;
 
@@ -42,6 +43,7 @@ namespace Demo {
 		void DrawKeyboardReticle(sdlgf::GraphicsDevice* gd, unsigned long long deltaTime);
 
 		void Toggle();
+		void SetBossGuide(bool v) { bossGuide = v; }
 		bool IsOpen() const { return isOpen; }
 		bool IsInKeyboardMode() const { return isOpen && keyboardNavigator.IsInKeyboardMode(); }
 		bool IsPendingLeave() const { return pendingLeave; }

@@ -51,7 +51,7 @@ namespace Demo {
 		if (type == "WarlockEnemy") { lo = 70;  hi = 90;  return true; }
 		if (type == "KeyeEnemy") { lo = 20;  hi = 40;  return true; }
 		if (type == "KernelEnemy") { lo = 40;  hi = 95;  return true; }
-		if (type == "CupidEnemy") { lo = 200; hi = 200; return true; }
+		if (type == "CupidEnemy") { lo = 330; hi = 330; return true; }
 		if (type == "KeyeproEnemy") { lo = 500; hi = 500; return true; }
 		if (type == "TrojanEnemy") { lo = 40;  hi = 60;  return true; }
 		if (type == "TuitionFeeEnemy") { lo = 140; hi = 140; return true; }

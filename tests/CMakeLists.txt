@@ -50,6 +50,11 @@ add_executable(sdlgf_tween_test tween_test.cpp)
 target_include_directories(sdlgf_tween_test PRIVATE ${SDLGF_CORE_INCLUDES})
 add_test(NAME tween COMMAND sdlgf_tween_test)
 
+# --- Boss fight rules (header only, lives in demo/enemies) -----------------------------------------
+add_executable(sdlgf_boss_mechanics_test boss_mechanics_test.cpp)
+target_include_directories(sdlgf_boss_mechanics_test PRIVATE "${CMAKE_SOURCE_DIR}/demo/enemies")
+add_test(NAME boss_mechanics COMMAND sdlgf_boss_mechanics_test)
+
 # --- Text layout/rasterisation (SDL_ttf), checked against the golden images and GDI measurements ----
 add_executable(sdlgf_text_test
     text_test.cpp
